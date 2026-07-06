@@ -1,4 +1,4 @@
-package com.arrows
+package com.pebbleboat.arrows
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate

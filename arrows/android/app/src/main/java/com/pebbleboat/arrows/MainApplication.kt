@@ -1,4 +1,4 @@
-package com.arrows
+package com.pebbleboat.arrows
 
 import android.app.Application
 import com.facebook.react.PackageList

@@ -77,13 +77,13 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace "com.arrows"
+    namespace "com.pebbleboat.arrows"
     defaultConfig {
-        applicationId "com.arrows"
+        applicationId "com.pebbleboat.arrows"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 4
+        versionName "1.0.2"
     }
     signingConfigs {
         debug {
@@ -92,15 +92,26 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            // Release credentials are read from gradle.properties (kept out of
+            // version control). Falls back to the debug keystore only when the
+            // release keystore is not configured, so local debug builds work.
+            if (project.hasProperty('ARROWS_RELEASE_STORE_FILE')) {
+                storeFile file(ARROWS_RELEASE_STORE_FILE)
+                storePassword ARROWS_RELEASE_STORE_PASSWORD
+                keyAlias ARROWS_RELEASE_KEY_ALIAS
+                keyPassword ARROWS_RELEASE_KEY_PASSWORD
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig project.hasProperty('ARROWS_RELEASE_STORE_FILE')
+                ? signingConfigs.release
+                : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }

@@ -62,7 +62,7 @@ const ArrowPath = ({
 
     progress.value = withTiming(
       exitSteps,
-      {duration: exitSteps * 105, easing: Easing.linear},
+      {duration: exitSteps * 45, easing: Easing.linear},
       finished => {
         if (finished) {
           runOnJS(onExitComplete)();

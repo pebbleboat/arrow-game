@@ -35,6 +35,10 @@ local.properties
 !debug.keystore
 .kotlin/
 
+# Release signing secrets — never commit
+android/app/release.keystore
+android/keystore.properties
+
 # node.js
 #
 node_modules/

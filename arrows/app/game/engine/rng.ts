@@ -1,3 +1,4 @@
+/* eslint-disable no-bitwise */
 // Deterministic seeded RNG (mulberry32) so the same level number
 // always produces the exact same puzzle board.
 

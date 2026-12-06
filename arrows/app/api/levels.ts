@@ -1,38 +1,19 @@
-import {Arrow, Level} from '../game/engine/types';
-import client from './client';
+import {
+  generateLevel,
+  getHint,
+  validateMoves as validateLevelMoves,
+} from '../game/engine/generator';
+import {Level, ValidateMovesResult} from '../game/engine/types';
 
-type LevelResponse = {
-  id: number;
+type ValidateResponse = ValidateMovesResult & {
   level: number;
-  rows: number;
-  cols: number;
-  maxHearts: number;
-  arrows: Arrow[];
-  totalArrows: number;
-  warning?: string;
 };
 
-type HintResponse = {
-  level: number;
-  hint: string | null;
-  message?: string;
-};
-
-type ValidateStep = {id: string; ok: boolean; reason?: string};
-
-type ValidateResponse = {
-  level: number;
-  valid: boolean;
-  steps: ValidateStep[];
-  remaining: number;
-  cleared?: boolean;
-};
-
-// Fetch a level's board and normalise it into the client's `Level` shape.
+// Generate a level's board locally and normalise it into the client's `Level` shape.
 export const fetchLevel = async (level: number): Promise<Level> => {
-  const {data} = await client.get<LevelResponse>(`/api/levels/${level}`);
+  const data = generateLevel(level);
   return {
-    id: data.id ?? data.level,
+    id: data.level,
     rows: data.rows,
     cols: data.cols,
     maxHearts: data.maxHearts,
@@ -40,25 +21,21 @@ export const fetchLevel = async (level: number): Promise<Level> => {
   };
 };
 
-// Ask the server for the next safe move given the ids already removed.
+// Compute the next safe move locally given the ids already removed.
 export const fetchHint = async (
   level: number,
   removed: string[],
 ): Promise<string | null> => {
-  const {data} = await client.get<HintResponse>(`/api/levels/${level}/hint`, {
-    params: removed.length ? {removed: removed.join(',')} : undefined,
-  });
-  return data.hint;
+  return getHint(level, removed).hint;
 };
 
-// Replay a full move sequence server-side to confirm a legit clear.
+// Replay a full move sequence locally to confirm a legit clear.
 export const validateMoves = async (
   level: number,
   moves: string[],
 ): Promise<ValidateResponse> => {
-  const {data} = await client.post<ValidateResponse>(
-    `/api/levels/${level}/validate`,
-    {moves},
-  );
-  return data;
+  return {
+    level,
+    ...validateLevelMoves(level, moves),
+  };
 };

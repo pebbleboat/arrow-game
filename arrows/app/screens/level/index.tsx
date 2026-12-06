@@ -97,7 +97,7 @@ const Level = ({navigation, route}: Props) => {
           Couldn't load level
         </Heading>
         <Heading size="sm" type="medium" className="text-center text-gray-500">
-          Make sure the Arrows API is running and reachable.
+          Something went wrong while loading this level.
         </Heading>
         <Button action={() => refetch()} btnName="Retry" variant="primary" />
         <Button action={onHome} btnName="Home" variant="outlined" />

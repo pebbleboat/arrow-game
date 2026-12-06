@@ -1,4 +1,4 @@
-import { View, Text, TouchableOpacity } from 'react-native';
+import { Text, TouchableOpacity } from 'react-native';
 import React, { FC, PropsWithChildren, ReactNode } from 'react';
 import tw from '../../utils/tailwind';
 import Loader from '../Loader';

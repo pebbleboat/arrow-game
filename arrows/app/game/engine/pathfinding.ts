@@ -12,9 +12,6 @@ const cellKey = (row: number, col: number) => `${row},${col}`;
 export const getHead = (arrow: Arrow): Cell =>
   arrow.cells[arrow.cells.length - 1];
 
-export const findArrowAt = (arrows: Arrow[], row: number, col: number) =>
-  arrows.find(a => a.cells.some(c => c.row === row && c.col === col));
-
 export const isPathClear = (
   arrow: Arrow,
   arrows: Arrow[],

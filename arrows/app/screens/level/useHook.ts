@@ -2,10 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useQuery} from '@tanstack/react-query';
 import {useEffect, useRef, useState} from 'react';
-import {fetchHint, fetchLevel, validateMoves} from '../../api/levels';
+import {fetchHint, fetchLevel} from '../../api/levels';
 import {clearAhead, isPathClear, removeArrow} from '../../game/engine/pathfinding';
 import {GameStatus, Level, PlayArrow} from '../../game/engine/types';
-import {showToast} from '../../utils/constants';
 import {localstorageKeys} from '../../utils/localstorageKeys';
 import ScreenNames from '../../utils/ScreenNames';
 
@@ -79,29 +78,11 @@ const useHook = (
             localstorageKeys.CURRENT_LEVEL,
             String(levelId + 1),
           );
-          confirmClearWithServer(nextRemoved);
         }
         return next;
       });
       return nextRemoved;
     });
-  };
-
-  // Anti-cheat: replay the full move sequence server-side. Purely a safety
-  // check — the local simulation already decided the win, so a server hiccup
-  // never blocks the player.
-  const confirmClearWithServer = (moves: string[]) => {
-    validateMoves(levelId, moves)
-      .then(res => {
-        if (!res.cleared) {
-          showToast({
-            type: 'info',
-            text1: 'Heads up',
-            text2: 'Server could not verify this clear.',
-          });
-        }
-      })
-      .catch(() => {});
   };
 
   const onTap = (arrowId: string) => {
@@ -170,7 +151,7 @@ const useHook = (
         return;
       }
     } catch {
-      // Fall back to a locally-computed safe move if the server is unreachable.
+      // Fall back to scanning the current board state.
     }
     const solvable = arrows.find(a =>
       isPathClear(a, arrows, level.rows, level.cols, exitingIds),

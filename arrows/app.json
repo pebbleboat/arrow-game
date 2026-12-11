@@ -1,4 +1,7 @@
 {
   "name": "arrows",
-  "displayName": "arrows"
+  "displayName": "arrows",
+  "react-native-google-mobile-ads": {
+    "android_app_id": "ca-app-pub-6660535855779654~6931083196"
+  }
 }

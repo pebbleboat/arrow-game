@@ -1,11 +1,13 @@
 import React, {useEffect, useState} from 'react';
 import {TouchableOpacity, View} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import AdBanner from '../../ads/AdBanner';
 import Button from '../../shared/buttons';
 import Heading from '../../shared/Heading';
 import Loader from '../../shared/Loader';
@@ -70,11 +72,15 @@ const Level = ({navigation, route}: Props) => {
     difficulty,
     totalArrows,
     clearedCount,
+    hintRequiresAd,
+    hintAdReady,
+    canReviveWithAd,
     onTap,
     onExitComplete,
     onBumpComplete,
     onRestart,
     onHint,
+    onRevive,
     onNext,
     onHome,
   } = useHook(navigation, levelId);
@@ -143,10 +149,13 @@ const Level = ({navigation, route}: Props) => {
 
           <TouchableOpacity
             onPress={onHint}
-            style={tw`flex-row items-center gap-x-1 bg-[${ACCENT_BG}] px-3 py-2 rounded-full`}>
+            style={tw.style(
+              `flex-row items-center gap-x-1 bg-[${ACCENT_BG}] px-3 py-2 rounded-full`,
+              hintRequiresAd && !hintAdReady && 'opacity-50',
+            )}>
             <SvgHint width={16} height={16} color={ACCENT} />
             <Heading size="sm" type="semibold" className={`text-[${ACCENT}]`}>
-              Hint
+              {hintRequiresAd ? 'Hint · Ad' : 'Hint'}
             </Heading>
           </TouchableOpacity>
         </View>
@@ -170,6 +179,12 @@ const Level = ({navigation, route}: Props) => {
         />
       </View>
 
+      {status === 'playing' && (
+        <SafeAreaView edges={['bottom']} style={tw`bg-white pt-2`}>
+          <AdBanner />
+        </SafeAreaView>
+      )}
+
       {status === 'won' && completionMs !== null && (
         <LevelCompleteOverlay
           visible
@@ -181,13 +196,20 @@ const Level = ({navigation, route}: Props) => {
       )}
 
       {status === 'lost' && (
-        <View style={tw`gap-y-3 px-4 pb-8`}>
+        <SafeAreaView edges={['bottom']} style={tw`gap-y-3 px-4 pb-8`}>
           <Heading size="lg" type="semibold" color="secondary">
             Out of hearts
           </Heading>
+          {canReviveWithAd && (
+            <Button
+              action={onRevive}
+              btnName="Watch Ad (+1 Heart)"
+              variant="brand"
+            />
+          )}
           <Button action={onRestart} btnName="Try Again" variant="primary" />
           <Button action={onHome} btnName="Home" variant="outlined" />
-        </View>
+        </SafeAreaView>
       )}
     </View>
   );

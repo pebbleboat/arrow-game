@@ -82,8 +82,8 @@ android {
         applicationId "com.pebbleboat.arrows"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 6
-        versionName "1.0.4"
+        versionCode 9
+        versionName "1.0.7"
     }
     signingConfigs {
         debug {

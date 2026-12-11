@@ -11,6 +11,7 @@ import mobileAds, {
   AdsConsent,
   AdsConsentStatus,
 } from 'react-native-google-mobile-ads';
+import {adService} from '../../src/services/adService';
 
 type AdsContextValue = {
   adsReady: boolean;
@@ -43,6 +44,7 @@ export const AdsProvider = ({children}: PropsWithChildren) => {
         return;
       }
       await mobileAds().initialize();
+      adService.setAdsReady(true);
       if (active) {
         readyRef.current = true;
         setAdsReady(true);

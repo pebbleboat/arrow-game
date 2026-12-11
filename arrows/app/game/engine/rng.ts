@@ -4,14 +4,17 @@
 
 export type Rng = () => number;
 
-export function hashSeed(level: number, attempt: number): number {
-  const str = `arrows-${level}-${attempt}`;
+export function hashString(str: string): number {
   let h = 1779033703 ^ str.length;
   for (let i = 0; i < str.length; i++) {
     h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
     h = (h << 13) | (h >>> 19);
   }
   return h >>> 0;
+}
+
+export function hashSeed(level: number, attempt: number): number {
+  return hashString(`arrows-${level}-${attempt}`);
 }
 
 export function mulberry32(seed: number): Rng {

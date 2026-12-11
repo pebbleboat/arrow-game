@@ -1,5 +1,12 @@
 import {getDirectionDelta, isPathClear} from './pathfinding';
-import {hashSeed, mulberry32, randInt, shuffle, type Rng} from './rng';
+import {
+  hashSeed,
+  hashString,
+  mulberry32,
+  randInt,
+  shuffle,
+  type Rng,
+} from './rng';
 import type {
   Arrow,
   Cell,
@@ -174,9 +181,12 @@ function placeOneArrow(
   return null;
 }
 
-function buildRawBoard(level: number, attempt: number) {
-  const {rows, cols, targetArrows, maxExtraCells} = levelShape(level);
-  const rng = mulberry32(hashSeed(level, attempt));
+function buildRawBoard(
+  shapeLevel: number,
+  seed: number,
+) {
+  const {rows, cols, targetArrows, maxExtraCells} = levelShape(shapeLevel);
+  const rng = mulberry32(seed);
 
   const occupied = new Set<string>();
   const placed: Arrow[] = [];
@@ -206,20 +216,17 @@ function buildRawBoard(level: number, attempt: number) {
   return {rows, cols, arrows};
 }
 
-const levelCache = new Map<number, GeneratedLevel>();
+const levelCache = new Map<string, GeneratedLevel>();
 
-/** Deterministically generate a solvable puzzle board for the given level. */
-export function generateLevel(
-  level: number,
-  maxAttempts = 200,
+function generateWithSeeder(
+  cacheKey: string,
+  levelNumber: number,
+  shapeLevel: number,
+  seedForAttempt: (attempt: number) => number,
+  maxAttempts: number,
 ): GeneratedLevel {
-  const safeLevel =
-    Number.isInteger(level) && level >= 1
-      ? level
-      : Math.max(1, Math.floor(level) || 1);
-
   if (maxAttempts === 200) {
-    const cached = levelCache.get(safeLevel);
+    const cached = levelCache.get(cacheKey);
     if (cached) {
       return cached;
     }
@@ -228,11 +235,14 @@ export function generateLevel(
   let fallback: {rows: number; cols: number; arrows: Arrow[]} | null = null;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const {rows, cols, arrows} = buildRawBoard(safeLevel, attempt);
+    const {rows, cols, arrows} = buildRawBoard(
+      shapeLevel,
+      seedForAttempt(attempt),
+    );
     const {solved, order} = simulateGreedy(arrows, rows, cols);
     if (solved && arrows.length > 0) {
       const result: GeneratedLevel = {
-        level: safeLevel,
+        level: levelNumber,
         rows,
         cols,
         maxHearts: 3,
@@ -240,7 +250,7 @@ export function generateLevel(
         solutionOrder: order,
       };
       if (maxAttempts === 200) {
-        levelCache.set(safeLevel, result);
+        levelCache.set(cacheKey, result);
       }
       return result;
     }
@@ -252,7 +262,7 @@ export function generateLevel(
   const fb = fallback!;
   const {solved, order} = simulateGreedy(fb.arrows, fb.rows, fb.cols);
   const result: GeneratedLevel = {
-    level: safeLevel,
+    level: levelNumber,
     rows: fb.rows,
     cols: fb.cols,
     maxHearts: 3,
@@ -261,9 +271,42 @@ export function generateLevel(
     warning: solved ? undefined : 'Could not verify full solvability',
   };
   if (maxAttempts === 200) {
-    levelCache.set(safeLevel, result);
+    levelCache.set(cacheKey, result);
   }
   return result;
+}
+
+/** Deterministically generate a solvable puzzle board for the given level. */
+export function generateLevel(
+  level: number,
+  maxAttempts = 200,
+): GeneratedLevel {
+  const safeLevel =
+    Number.isInteger(level) && level >= 1
+      ? level
+      : Math.max(1, Math.floor(level) || 1);
+
+  return generateWithSeeder(
+    `level-${safeLevel}`,
+    safeLevel,
+    safeLevel,
+    attempt => hashSeed(safeLevel, attempt),
+    maxAttempts,
+  );
+}
+
+/** Deterministically generate the daily puzzle for a local YYYY-MM-DD key. */
+export function generateDailyLevel(
+  dateKey: string,
+  maxAttempts = 200,
+): GeneratedLevel {
+  return generateWithSeeder(
+    `daily-${dateKey}`,
+    0,
+    10,
+    attempt => hashString(`arrows-daily-${dateKey}-${attempt}`),
+    maxAttempts,
+  );
 }
 
 /** Replay a sequence of arrow removals to confirm a valid level clear. */
@@ -303,16 +346,27 @@ export function validateMoves(
   };
 }
 
-/** Return the next clearable arrow id given the already-removed arrow ids. */
-export function getHint(
-  level: number,
+/** Return the next clearable arrow id for an already-generated board. */
+export function getHintForBoard(
+  arrows: Arrow[],
+  rows: number,
+  cols: number,
   removedIds: string[] = [],
+  level = 0,
 ): HintResult {
-  const {rows, cols, arrows} = generateLevel(level);
   const removed = new Set(removedIds);
   const remaining = arrows.filter(a => !removed.has(a.id));
   const next = remaining.find(a => isPathClear(a, remaining, rows, cols));
   return next
     ? {level, hint: next.id}
     : {level, hint: null, message: 'No moves left'};
+}
+
+/** Return the next clearable arrow id given the already-removed arrow ids. */
+export function getHint(
+  level: number,
+  removedIds: string[] = [],
+): HintResult {
+  const {rows, cols, arrows} = generateLevel(level);
+  return getHintForBoard(arrows, rows, cols, removedIds, level);
 }

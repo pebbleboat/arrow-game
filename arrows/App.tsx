@@ -4,6 +4,7 @@ import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {AdsProvider} from './app/ads/AdsContext';
+import {AppProvider} from './src/context/AppContext';
 import {colors} from './src/theme';
 
 import AppNavigator from './app/navigators/AppNavigator';
@@ -22,12 +23,14 @@ function App() {
   return (
     <GestureHandlerRootView style={{flex: 1, backgroundColor: colors.bg}}>
       <QueryClientProvider client={queryClient}>
-        <AdsProvider>
-          <SafeAreaProvider>
-            <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-            <AppNavigator />
-          </SafeAreaProvider>
-        </AdsProvider>
+        <AppProvider>
+          <AdsProvider>
+            <SafeAreaProvider>
+              <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+              <AppNavigator />
+            </SafeAreaProvider>
+          </AdsProvider>
+        </AppProvider>
       </QueryClientProvider>
     </GestureHandlerRootView>
   );

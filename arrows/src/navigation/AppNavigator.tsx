@@ -8,14 +8,12 @@ import {
   SettingsIcon,
   StatsIcon,
 } from '../components/icons/Icons';
+import DailyStreakScreen from '../screens/DailyStreakScreen';
 import GameScreen from '../screens/GameScreen';
 import HomeScreen from '../screens/HomeScreen';
-import {
-  DailyStreakPlaceholder,
-  LevelsPlaceholder,
-  SettingsPlaceholder,
-  StatsPlaceholder,
-} from '../screens/Placeholders';
+import LevelsScreen from '../screens/LevelsScreen';
+import SettingsScreen from '../screens/SettingsScreen';
+import StatsScreen from '../screens/StatsScreen';
 import {colors, fonts} from '../theme';
 import type {RootStackParamList, TabParamList} from './types';
 
@@ -73,17 +71,17 @@ const MainTabs = () => (
     />
     <Tab.Screen
       name="LevelsTab"
-      component={LevelsPlaceholder}
+      component={LevelsScreen}
       options={{title: 'Levels', tabBarIcon: renderLevelsIcon}}
     />
     <Tab.Screen
       name="StatsTab"
-      component={StatsPlaceholder}
+      component={StatsScreen}
       options={{title: 'Stats', tabBarIcon: renderStatsIcon}}
     />
     <Tab.Screen
       name="SettingsTab"
-      component={SettingsPlaceholder}
+      component={SettingsScreen}
       options={{title: 'Settings', tabBarIcon: renderSettingsIcon}}
     />
   </Tab.Navigator>
@@ -98,7 +96,7 @@ const AppNavigator = () => (
       }}>
       <Stack.Screen name="Tabs" component={MainTabs} />
       <Stack.Screen name="Game" component={GameScreen} />
-      <Stack.Screen name="DailyStreak" component={DailyStreakPlaceholder} />
+      <Stack.Screen name="DailyStreak" component={DailyStreakScreen} />
     </Stack.Navigator>
   </NavigationContainer>
 );

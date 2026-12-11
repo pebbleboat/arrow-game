@@ -7,7 +7,7 @@ import {AdsProvider} from './app/ads/AdsContext';
 import {AppProvider} from './src/context/AppContext';
 import {colors} from './src/theme';
 
-import AppNavigator from './app/navigators/AppNavigator';
+import AppNavigator from './src/navigation/AppNavigator';
 
 const queryClient = new QueryClient({
   defaultOptions: {

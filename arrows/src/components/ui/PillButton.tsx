@@ -9,7 +9,7 @@ import {
 import {colors, MIN_TOUCH_TARGET, radii} from '../../theme';
 import {AppText} from './AppText';
 
-type Variant = 'accent' | 'primary' | 'surface' | 'outline' | 'ghost';
+type Variant = 'accent' | 'primary' | 'surface' | 'outline' | 'ghost' | 'danger';
 
 type Props = {
   label: string;
@@ -36,11 +36,13 @@ export const PillButton = ({
   const bg =
     variant === 'accent'
       ? colors.accent
-      : variant === 'primary'
-        ? colors.primary
-        : variant === 'surface'
-          ? colors.surface
-          : 'transparent';
+      : variant === 'danger'
+        ? colors.danger
+        : variant === 'primary'
+          ? colors.primary
+          : variant === 'surface'
+            ? colors.surface
+            : 'transparent';
   const borderColor =
     variant === 'outline'
       ? colors.border
@@ -48,7 +50,7 @@ export const PillButton = ({
         ? colors.border
         : 'transparent';
   const textColor =
-    variant === 'accent'
+    variant === 'accent' || variant === 'danger'
       ? colors.accentText
       : variant === 'ghost'
         ? colors.textMuted

@@ -349,3 +349,19 @@ export const LockIcon = ({
     />
   </Svg>
 );
+
+export const AlertIcon = ({
+  size = 28,
+  color = colors.danger,
+}: IconProps) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx={12} cy={12} r={9.5} stroke={color} strokeWidth={2.2} />
+    <Path
+      d="M12 7.5V13"
+      stroke={color}
+      strokeWidth={2.4}
+      strokeLinecap="round"
+    />
+    <Circle cx={12} cy={16.5} r={1.3} fill={color} />
+  </Svg>
+);

@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Alert, BackHandler, StyleSheet, TouchableOpacity, View} from 'react-native';
+import {BackHandler, StyleSheet, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Animated, {
@@ -30,12 +30,14 @@ import GameTimer from '../components/game/GameTimer';
 import LevelCompleteModal from '../components/game/LevelCompleteModal';
 import OutOfHeartsSheet from '../components/game/OutOfHeartsSheet';
 import {
+  AlertIcon,
+  BellIcon,
   ChevronLeftIcon,
   HeartIcon,
   HintIcon,
   RestartIcon,
 } from '../components/icons/Icons';
-import {AppText, PillButton} from '../components/ui';
+import {AppText, PillButton, ThemedDialog} from '../components/ui';
 import {
   calculateStars,
   ECONOMY,
@@ -51,6 +53,7 @@ import {notificationsService} from '../services/notifications';
 import {colors, radii} from '../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Game'>;
+type GameDialogType = 'leave' | 'notify' | 'noHints' | 'adNotReady' | null;
 
 const GameScreen = ({navigation, route}: Props) => {
   const params = route.params;
@@ -90,6 +93,7 @@ const GameScreen = ({navigation, route}: Props) => {
   const [earnedStars, setEarnedStars] = useState<1 | 2 | 3>(3);
   const [coinsEarned, setCoinsEarned] = useState(0);
   const [dailyDoubled, setDailyDoubled] = useState(false);
+  const [dialog, setDialog] = useState<GameDialogType>(null);
   const [rewardedReady, setRewardedReady] = useState(() =>
     adService.isRewardedReady(),
   );
@@ -157,18 +161,7 @@ const GameScreen = ({navigation, route}: Props) => {
       navigation.goBack();
       return true;
     }
-    Alert.alert(
-      'Leave puzzle?',
-      'Your progress on this board will be lost.',
-      [
-        {text: 'Stay', style: 'cancel'},
-        {
-          text: 'Leave',
-          style: 'destructive',
-          onPress: () => navigation.goBack(),
-        },
-      ],
-    );
+    setDialog('leave');
     return true;
   }, [navigation, status]);
 
@@ -312,28 +305,7 @@ const GameScreen = ({navigation, route}: Props) => {
     ) {
       markNotificationPrompted();
       setTimeout(() => {
-        Alert.alert(
-          'Daily streak reminder',
-          'Get one gentle reminder before midnight if you have not played today?',
-          [
-            {
-              text: 'Not now',
-              style: 'cancel',
-              onPress: () =>
-                analytics.log('notification_opt_in', {granted: false}),
-            },
-            {
-              text: 'Enable',
-              onPress: async () => {
-                const granted = await notificationsService.enableDailyReminder(
-                  isDaily,
-                );
-                setNotificationsEnabled(granted);
-                analytics.log('notification_opt_in', {granted});
-              },
-            },
-          ],
-        );
+        setDialog('notify');
       }, 650);
     }
   }, [
@@ -421,10 +393,7 @@ const GameScreen = ({navigation, route}: Props) => {
       revealHint();
       return;
     }
-    Alert.alert(
-      'No hints left',
-      `Need ${ECONOMY.hintCostCoins} coins or a rewarded ad to get another hint.`,
-    );
+    setDialog('noHints');
   }, [
     bumpingId,
     consumeHintInventory,
@@ -448,7 +417,7 @@ const GameScreen = ({navigation, route}: Props) => {
       revivePlayer();
     });
     if (!earned) {
-      Alert.alert('Ad not ready', 'Please try again in a moment.');
+      setDialog('adNotReady');
     }
   }, [isDaily, levelId, revivePlayer]);
 
@@ -668,6 +637,70 @@ const GameScreen = ({navigation, route}: Props) => {
           onDoubleDaily={onDoubleDaily}
         />
       ) : null}
+
+      <ThemedDialog
+        visible={dialog === 'leave'}
+        title="Leave puzzle?"
+        message="Your progress on this board will be lost."
+        icon={<AlertIcon size={28} color={colors.danger} />}
+        secondaryLabel="Stay"
+        secondaryVariant="outline"
+        onSecondary={() => setDialog(null)}
+        primaryLabel="Leave"
+        primaryVariant="danger"
+        onPrimary={() => {
+          setDialog(null);
+          navigation.goBack();
+        }}
+        onDismiss={() => setDialog(null)}
+      />
+
+      <ThemedDialog
+        visible={dialog === 'notify'}
+        title="Daily streak reminder"
+        message="Get one gentle reminder before midnight if you have not played today?"
+        icon={<BellIcon size={28} color={colors.accent} />}
+        secondaryLabel="Not now"
+        secondaryVariant="outline"
+        onSecondary={() => {
+          setDialog(null);
+          analytics.log('notification_opt_in', {granted: false});
+        }}
+        primaryLabel="Enable"
+        primaryVariant="accent"
+        onPrimary={async () => {
+          setDialog(null);
+          const granted = await notificationsService.enableDailyReminder(
+            isDaily,
+          );
+          setNotificationsEnabled(granted);
+          analytics.log('notification_opt_in', {granted});
+        }}
+        onDismiss={() => {
+          setDialog(null);
+          analytics.log('notification_opt_in', {granted: false});
+        }}
+      />
+
+      <ThemedDialog
+        visible={dialog === 'noHints'}
+        title="No hints left"
+        message={`Need ${ECONOMY.hintCostCoins} coins or a rewarded ad to get another hint.`}
+        icon={<HintIcon size={28} color={colors.accent} />}
+        primaryLabel="Got it"
+        primaryVariant="accent"
+        onPrimary={() => setDialog(null)}
+      />
+
+      <ThemedDialog
+        visible={dialog === 'adNotReady'}
+        title="Ad not ready"
+        message="Please try again in a moment."
+        icon={<AlertIcon size={28} color={colors.primaryLight} />}
+        primaryLabel="OK"
+        primaryVariant="accent"
+        onPrimary={() => setDialog(null)}
+      />
     </SafeAreaView>
   );
 };

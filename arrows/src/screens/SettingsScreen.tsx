@@ -1,5 +1,5 @@
-import React from 'react';
-import {Alert, ScrollView, StyleSheet, Switch, View} from 'react-native';
+import React, {useState} from 'react';
+import {ScrollView, StyleSheet, Switch, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {
   BellIcon,
@@ -7,7 +7,7 @@ import {
   ShieldIcon,
   SoundIcon,
 } from '../components/icons/Icons';
-import {AppText, Card, PillButton} from '../components/ui';
+import {AppText, Card, PillButton, ThemedDialog} from '../components/ui';
 import {useAppActions, useAppState} from '../context/AppContext';
 import {analytics} from '../services/analytics';
 import {iapService} from '../services/iapService';
@@ -16,6 +16,11 @@ import {colors} from '../theme';
 
 const SettingsScreen = () => {
   const {state} = useAppState();
+  const [dialog, setDialog] = useState<{
+    title: string;
+    message: string;
+    kind: 'bell' | 'shield';
+  } | null>(null);
   const {
     setSoundEnabled,
     setHapticsEnabled,
@@ -29,10 +34,12 @@ const SettingsScreen = () => {
       setNotificationsEnabled(granted);
       analytics.log('notification_opt_in', {granted});
       if (!granted) {
-        Alert.alert(
-          'Permission needed',
-          'Enable notifications in Android Settings to receive daily streak reminders.',
-        );
+        setDialog({
+          title: 'Permission needed',
+          message:
+            'Enable notifications in Android Settings to receive daily streak reminders.',
+          kind: 'bell',
+        });
       }
       return;
     }
@@ -44,10 +51,14 @@ const SettingsScreen = () => {
   const onToggleRemoveAds = async () => {
     const res = await iapService.purchaseRemoveAdsStub(state.removeAds);
     setRemoveAds(res.purchased);
-    Alert.alert(
-      res.purchased ? 'Remove Ads Enabled (Stub)' : 'Remove Ads Disabled (Stub)',
-      'Interstitial ads are disabled when active; optional rewarded ads remain available.',
-    );
+    setDialog({
+      title: res.purchased
+        ? 'Remove Ads Enabled (Stub)'
+        : 'Remove Ads Disabled (Stub)',
+      message:
+        'Interstitial ads are disabled when active; optional rewarded ads remain available.',
+      kind: 'shield',
+    });
   };
 
   return (
@@ -160,6 +171,22 @@ const SettingsScreen = () => {
           Arrows · v1.0.7
         </AppText>
       </ScrollView>
+
+      <ThemedDialog
+        visible={Boolean(dialog)}
+        title={dialog?.title ?? ''}
+        message={dialog?.message ?? ''}
+        icon={
+          dialog?.kind === 'bell' ? (
+            <BellIcon size={28} color={colors.accent} />
+          ) : (
+            <ShieldIcon size={28} color={colors.accent} />
+          )
+        }
+        primaryLabel="Got it"
+        primaryVariant="accent"
+        onPrimary={() => setDialog(null)}
+      />
     </SafeAreaView>
   );
 };

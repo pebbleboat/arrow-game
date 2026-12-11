@@ -9,7 +9,9 @@ import {
 } from '../components/icons/Icons';
 import {AppText, Card, PillButton} from '../components/ui';
 import {useAppActions, useAppState} from '../context/AppContext';
+import {analytics} from '../services/analytics';
 import {iapService} from '../services/iapService';
+import {notificationsService} from '../services/notifications';
 import {colors} from '../theme';
 
 const SettingsScreen = () => {
@@ -20,6 +22,24 @@ const SettingsScreen = () => {
     setNotificationsEnabled,
     setRemoveAds,
   } = useAppActions();
+
+  const onToggleNotifications = async (enabled: boolean) => {
+    if (enabled) {
+      const granted = await notificationsService.enableDailyReminder(false);
+      setNotificationsEnabled(granted);
+      analytics.log('notification_opt_in', {granted});
+      if (!granted) {
+        Alert.alert(
+          'Permission needed',
+          'Enable notifications in Android Settings to receive daily streak reminders.',
+        );
+      }
+      return;
+    }
+    await notificationsService.disableDailyReminder();
+    setNotificationsEnabled(false);
+    analytics.log('notification_opt_in', {granted: false});
+  };
 
   const onToggleRemoveAds = async () => {
     const res = await iapService.purchaseRemoveAdsStub(state.removeAds);
@@ -101,7 +121,7 @@ const SettingsScreen = () => {
             </View>
             <Switch
               value={state.settings.notificationsEnabled}
-              onValueChange={setNotificationsEnabled}
+              onValueChange={onToggleNotifications}
               trackColor={{false: colors.border, true: colors.accent}}
               thumbColor={colors.text}
             />

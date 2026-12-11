@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef} from 'react';
 import {Modal, StyleSheet, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import Animated, {
@@ -13,6 +13,7 @@ import {height, width} from '../../../app/utils/constants';
 import {colors} from '../../theme';
 import {ShareIcon, StarIcon} from '../icons/Icons';
 import {AppText, Card, PillButton} from '../ui';
+import {ShareCard, shareScoreCard, type ShareCardRef} from './ShareCard';
 
 const CONFETTI_COLORS = [
   colors.accent,
@@ -152,6 +153,14 @@ const LevelCompleteModal = ({
   canDoubleDaily = false,
   onDoubleDaily,
 }: Props) => {
+  const shareRef = useRef<ShareCardRef>(null);
+
+  const handleSharePress = useCallback(() => {
+    onShare();
+    const message = `Cleared ${titleLabel} in ${formatSeconds(elapsedMs)} with ${stars} star${stars === 1 ? '' : 's'} in Arrows!`;
+    shareScoreCard(shareRef, message);
+  }, [elapsedMs, onShare, stars, titleLabel]);
+
   const confetti = useMemo(
     () =>
       Array.from({length: 14}, (_, i) => ({
@@ -178,6 +187,13 @@ const LevelCompleteModal = ({
       presentationStyle="fullScreen"
       onRequestClose={onReplay}>
       <View style={styles.root}>
+        <ShareCard
+          ref={shareRef}
+          titleLabel={titleLabel}
+          stars={stars}
+          elapsedMs={elapsedMs}
+          streakDays={streakDays}
+        />
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
           {confetti.map(p => (
             <ConfettiPiece key={p.id} {...p} />
@@ -277,7 +293,7 @@ const LevelCompleteModal = ({
                   variant="surface"
                   height={52}
                   icon={<ShareIcon size={17} color={colors.text} />}
-                  onPress={onShare}
+                  onPress={handleSharePress}
                   style={styles.secondaryBtn}
                 />
               </View>

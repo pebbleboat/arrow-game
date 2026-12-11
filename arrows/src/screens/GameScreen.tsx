@@ -36,11 +36,18 @@ import {
   RestartIcon,
 } from '../components/icons/Icons';
 import {AppText, PillButton} from '../components/ui';
-import {calculateStars, ECONOMY, getDifficulty} from '../config/game';
+import {
+  calculateStars,
+  ECONOMY,
+  getDifficulty,
+  NOTIFICATION_CONFIG,
+} from '../config/game';
 import {useAppActions, useAppState} from '../context/AppContext';
 import type {RootStackParamList} from '../navigation/types';
 import {adService} from '../services/adService';
 import {analytics} from '../services/analytics';
+import {feedback} from '../services/feedback';
+import {notificationsService} from '../services/notifications';
 import {colors, radii} from '../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Game'>;
@@ -60,6 +67,8 @@ const GameScreen = ({navigation, route}: Props) => {
     spendCoinsForHint,
     spendCoinsForRevive,
     recordInterstitialShown,
+    setNotificationsEnabled,
+    markNotificationPrompted,
   } = useAppActions();
 
   const [level, setLevel] = useState<Level | null>(null);
@@ -209,6 +218,10 @@ const GameScreen = ({navigation, route}: Props) => {
       setMovesCount(prev => prev + 1);
 
       if (!isPathClear(arrow, arrows, level.rows, level.cols, exitingIds)) {
+        feedback.playWrong(
+          stateRef.current.settings.soundEnabled,
+          stateRef.current.settings.hapticsEnabled,
+        );
         setCombo(0);
         setMistakes(prev => prev + 1);
         setBumpDistance(
@@ -218,16 +231,19 @@ const GameScreen = ({navigation, route}: Props) => {
         return;
       }
 
-      setCombo(prev => {
-        const next = prev + 1;
-        if (next >= 2) {
-          triggerComboPulse();
-        }
-        return next;
-      });
+      const nextCombo = combo + 1;
+      feedback.playClear(
+        nextCombo,
+        stateRef.current.settings.soundEnabled,
+        stateRef.current.settings.hapticsEnabled,
+      );
+      setCombo(nextCombo);
+      if (nextCombo >= 2) {
+        triggerComboPulse();
+      }
       setExitingIds(prev => [...prev, arrowId]);
     },
-    [arrows, bumpingId, exitingIds, level, status, triggerComboPulse],
+    [arrows, bumpingId, combo, exitingIds, level, status, triggerComboPulse],
   );
 
   const wonHandledRef = useRef(false);
@@ -253,17 +269,29 @@ const GameScreen = ({navigation, route}: Props) => {
     setCompletionMs(elapsed);
     setEarnedStars(stars);
     setStatus('won');
+    feedback.playWin(
+      stateRef.current.settings.soundEnabled,
+      stateRef.current.settings.hapticsEnabled,
+    );
 
     if (isDaily) {
       const wasDoneToday =
         stateRef.current.streak.lastDailyCompletedDate === dateKey;
       completeDaily(dateKey, elapsed, movesCount);
       setCoinsEarned(wasDoneToday ? 0 : ECONOMY.dailyRewardCoins);
+      notificationsService.syncAfterDailyCompletion(
+        stateRef.current.settings.notificationsEnabled,
+      );
       analytics.log('daily_completed', {
         dateKey,
         timeMs: elapsed,
         stars,
       });
+      if (!wasDoneToday) {
+        analytics.log('streak_updated', {
+          streak: stateRef.current.streak.streak + 1,
+        });
+      }
     } else {
       completeLevel(levelId, stars, elapsed, movesCount);
       setCoinsEarned(ECONOMY.levelCoinsByStars[stars]);
@@ -275,6 +303,39 @@ const GameScreen = ({navigation, route}: Props) => {
         hints: hintsUsed,
       });
     }
+
+    const completedAfterWin = stateRef.current.completedLevelsCount + (isDaily ? 0 : 1);
+    if (
+      !stateRef.current.notificationPrompted &&
+      (isDaily ||
+        completedAfterWin >= NOTIFICATION_CONFIG.promptAfterCompletedLevels)
+    ) {
+      markNotificationPrompted();
+      setTimeout(() => {
+        Alert.alert(
+          'Daily streak reminder',
+          'Get one gentle reminder before midnight if you have not played today?',
+          [
+            {
+              text: 'Not now',
+              style: 'cancel',
+              onPress: () =>
+                analytics.log('notification_opt_in', {granted: false}),
+            },
+            {
+              text: 'Enable',
+              onPress: async () => {
+                const granted = await notificationsService.enableDailyReminder(
+                  isDaily,
+                );
+                setNotificationsEnabled(granted);
+                analytics.log('notification_opt_in', {granted});
+              },
+            },
+          ],
+        );
+      }, 650);
+    }
   }, [
     arrows.length,
     completeDaily,
@@ -285,8 +346,10 @@ const GameScreen = ({navigation, route}: Props) => {
     isDaily,
     level,
     levelId,
+    markNotificationPrompted,
     mistakes,
     movesCount,
+    setNotificationsEnabled,
     status,
   ]);
 
@@ -441,11 +504,7 @@ const GameScreen = ({navigation, route}: Props) => {
 
   const onShare = useCallback(() => {
     analytics.log('share_tapped', {level: isDaily ? 0 : levelId});
-    Alert.alert(
-      'Share',
-      `Cleared ${levelLabel} with ${earnedStars} stars!`,
-    );
-  }, [earnedStars, isDaily, levelId, levelLabel]);
+  }, [isDaily, levelId]);
 
   const hintLabel = useMemo(() => {
     if (state.hints > 0) {

@@ -1,10 +1,20 @@
 # Add project specific ProGuard rules here.
-# By default, the flags in this file are appended to flags specified
-# in /usr/local/Cellar/android-sdk/24.3.3/tools/proguard/proguard-android.txt
-# You can edit the include path and order by changing the proguardFiles
-# directive in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Keep Google Mobile Ads / UMP classes
+-keep class com.google.android.gms.ads.** { *; }
+-keep class com.google.android.ump.** { *; }
+-keep class io.invertase.googlemobileads.** { *; }
 
-# Add any project specific keep options here:
+# Keep Notifee classes
+-keep class io.invertase.notifee.** { *; }
+-keep class app.notifee.core.** { *; }
+
+# Keep react-native-iap / Nitro / Google Play Billing classes
+-keep class com.margelo.nitro.** { *; }
+-keep class com.android.billingclient.api.** { *; }
+-keep class dev.hyo.openiap.** { *; }
+
+# Keep Sound, ViewShot, Share, Haptics
+-keep class com.zmxv.RNSound.** { *; }
+-keep class fr.greweb.reactnativeviewshot.** { *; }
+-keep class cl.json.** { *; }
+-keep class com.mkuczera.** { *; }

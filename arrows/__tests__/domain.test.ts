@@ -29,6 +29,24 @@ describe('star calculation', () => {
 
     expect(
       calculateStars({
+        difficulty: 'Medium',
+        elapsedMs: 28000,
+        mistakes: 0,
+        hintsUsed: 0,
+      }),
+    ).toBe(3);
+
+    expect(
+      calculateStars({
+        difficulty: 'Hard',
+        elapsedMs: 90000,
+        mistakes: 1,
+        hintsUsed: 1,
+      }),
+    ).toBe(2);
+
+    expect(
+      calculateStars({
         difficulty: 'Easy',
         elapsedMs: 18000,
         mistakes: 1,

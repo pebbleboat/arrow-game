@@ -1,7 +1,6 @@
 import React, {useEffect, useState} from 'react';
-import {View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 import {BannerAd, BannerAdSize} from 'react-native-google-mobile-ads';
-import tw from '../utils/tailwind';
 import {useAds} from './AdsContext';
 import {AD_UNIT_IDS} from './config';
 
@@ -28,7 +27,7 @@ const AdBanner = () => {
   }
 
   return (
-    <View style={tw`w-full items-center`}>
+    <View style={styles.container}>
       <BannerAd
         unitId={AD_UNIT_IDS.banner}
         size={BannerAdSize.BANNER}
@@ -41,5 +40,12 @@ const AdBanner = () => {
     </View>
   );
 };
+
+const styles = StyleSheet.create({
+  container: {
+    width: '100%',
+    alignItems: 'center',
+  },
+});
 
 export default AdBanner;

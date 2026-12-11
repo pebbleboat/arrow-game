@@ -9,7 +9,9 @@ export type AnalyticsEventName =
   | 'daily_completed'
   | 'streak_updated'
   | 'share_tapped'
-  | 'notification_opt_in';
+  | 'notification_opt_in'
+  | 'iap_purchase_success'
+  | 'iap_purchase_error';
 
 export type AnalyticsParams = Record<
   string,

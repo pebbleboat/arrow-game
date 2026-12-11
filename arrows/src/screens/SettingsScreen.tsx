@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {ScrollView, StyleSheet, Switch, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import RemoveAdsSheet from '../components/game/RemoveAdsSheet';
 import {
   BellIcon,
   HapticIcon,
@@ -16,6 +17,7 @@ import {colors} from '../theme';
 
 const SettingsScreen = () => {
   const {state} = useAppState();
+  const [showPlans, setShowPlans] = useState(false);
   const [dialog, setDialog] = useState<{
     title: string;
     message: string;
@@ -48,15 +50,22 @@ const SettingsScreen = () => {
     analytics.log('notification_opt_in', {granted: false});
   };
 
-  const onToggleRemoveAds = async () => {
-    const res = await iapService.purchaseRemoveAdsStub(state.removeAds);
-    setRemoveAds(res.purchased);
+  const onRestorePurchases = async () => {
+    const res = await iapService.syncEntitlements();
+    if (!res.verifiedWithStore) {
+      setDialog({
+        title: 'Store unavailable',
+        message: 'Could not reach Google Play right now. Please try again later.',
+        kind: 'shield',
+      });
+      return;
+    }
+    setRemoveAds(res.removeAds);
     setDialog({
-      title: res.purchased
-        ? 'Remove Ads Enabled (Stub)'
-        : 'Remove Ads Disabled (Stub)',
-      message:
-        'Interstitial ads are disabled when active; optional rewarded ads remain available.',
+      title: res.removeAds ? 'Purchases restored' : 'No active purchase found',
+      message: res.removeAds
+        ? 'Your ad-free entitlement is active on this device.'
+        : 'No active Remove Ads subscription or Lifetime purchase was found for this Google account.',
       kind: 'shield',
     });
   };
@@ -154,12 +163,25 @@ const SettingsScreen = () => {
           <PillButton
             label={
               state.removeAds
-                ? 'Ads Removed (Stub Active)'
-                : 'Remove Ads · Placeholder'
+                ? 'Ad-Free Active'
+                : 'Remove Ads · From ₹100/mo'
             }
             variant={state.removeAds ? 'surface' : 'accent'}
             height={52}
-            onPress={onToggleRemoveAds}
+            onPress={() => {
+              if (state.removeAds) {
+                iapService.openManageSubscriptions();
+              } else {
+                setShowPlans(true);
+              }
+            }}
+            style={styles.iapBtn}
+          />
+          <PillButton
+            label="Restore purchases"
+            variant="ghost"
+            height={48}
+            onPress={onRestorePurchases}
             style={styles.iapBtn}
           />
         </Card>
@@ -171,6 +193,39 @@ const SettingsScreen = () => {
           Vectra · v1.0.7
         </AppText>
       </ScrollView>
+
+      <RemoveAdsSheet
+        visible={showPlans}
+        onClose={() => setShowPlans(false)}
+        onPurchased={plan => {
+          setRemoveAds(true);
+          setDialog({
+            title: 'You are Ad-Free!',
+            message:
+              plan === 'lifetime'
+                ? 'Thank you! Lifetime ad removal is now permanently unlocked.'
+                : 'Thank you! Your Monthly ad-free plan is now active.',
+            kind: 'shield',
+          });
+        }}
+        onRestoreDone={restored => {
+          setRemoveAds(restored);
+          setDialog({
+            title: restored ? 'Purchases restored' : 'No active purchase found',
+            message: restored
+              ? 'Your ad-free entitlement has been restored.'
+              : 'No active Remove Ads purchase was found for this Google account.',
+            kind: 'shield',
+          });
+        }}
+        onError={message => {
+          setDialog({
+            title: 'Purchase unavailable',
+            message,
+            kind: 'shield',
+          });
+        }}
+      />
 
       <ThemedDialog
         visible={Boolean(dialog)}

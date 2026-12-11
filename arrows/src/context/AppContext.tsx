@@ -22,6 +22,7 @@ import {
   refillGlobalLives,
   resolveLivesAt,
 } from '../services/lives';
+import {iapService} from '../services/iapService';
 import {
   createDefaultState,
   storage,
@@ -387,6 +388,30 @@ export const AppProvider = ({children}: PropsWithChildren) => {
     });
     return () => sub.remove();
   }, []);
+
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+    let mounted = true;
+    iapService
+      .initialize(owned => {
+        if (mounted) {
+          dispatch({type: 'SET_REMOVE_ADS', enabled: owned});
+        }
+      })
+      .then(() => iapService.syncEntitlements())
+      .then(res => {
+        if (mounted && res.verifiedWithStore) {
+          dispatch({type: 'SET_REMOVE_ADS', enabled: res.removeAds});
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+      iapService.dispose();
+    };
+  }, [hydrated]);
 
   useEffect(() => {
     if (!hydrated || state.lives >= LIVES_CONFIG.maxLives) {

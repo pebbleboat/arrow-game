@@ -42,6 +42,7 @@ import {
   calculateStars,
   ECONOMY,
   getDifficulty,
+  LIVES_CONFIG,
   NOTIFICATION_CONFIG,
 } from '../config/game';
 import {useAppActions, useAppState} from '../context/AppContext';
@@ -53,7 +54,14 @@ import {notificationsService} from '../services/notifications';
 import {colors, radii} from '../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Game'>;
-type GameDialogType = 'leave' | 'notify' | 'noHints' | 'adNotReady' | null;
+type GameDialogType =
+  | 'leave'
+  | 'restartConfirm'
+  | 'dailyRestartBlocked'
+  | 'notify'
+  | 'noHints'
+  | 'adNotReady'
+  | null;
 
 const GameScreen = ({navigation, route}: Props) => {
   const params = route.params;
@@ -68,7 +76,11 @@ const GameScreen = ({navigation, route}: Props) => {
     doubleDailyReward,
     consumeHintInventory,
     spendCoinsForHint,
-    spendCoinsForRevive,
+    spendCoinsForLivesRefill,
+    consumeGlobalLife,
+    grantLives,
+    markDailyFailed,
+    unlockDailyAttempt,
     recordInterstitialShown,
     setNotificationsEnabled,
     markNotificationPrompted,
@@ -341,12 +353,26 @@ const GameScreen = ({navigation, route}: Props) => {
   useEffect(() => {
     if (status === 'playing' && hearts <= 0) {
       setStatus('lost');
+      if (isDaily) {
+        markDailyFailed(dateKey);
+      } else {
+        consumeGlobalLife();
+      }
       analytics.log('level_fail', {
         level: isDaily ? 0 : levelId,
         remaining: arrows.length,
       });
     }
-  }, [arrows.length, hearts, isDaily, levelId, status]);
+  }, [
+    arrows.length,
+    consumeGlobalLife,
+    dateKey,
+    hearts,
+    isDaily,
+    levelId,
+    markDailyFailed,
+    status,
+  ]);
 
   const revealHint = useCallback(async () => {
     if (!level) {
@@ -414,24 +440,49 @@ const GameScreen = ({navigation, route}: Props) => {
     analytics.log('revive_ad_shown', {level: isDaily ? 0 : levelId});
     const earned = await adService.showRewarded(() => {
       analytics.log('revive_ad_completed', {level: isDaily ? 0 : levelId});
+      if (isDaily) {
+        unlockDailyAttempt();
+      } else {
+        grantLives(LIVES_CONFIG.adRewardLives);
+      }
       revivePlayer();
     });
     if (!earned) {
       setDialog('adNotReady');
     }
-  }, [isDaily, levelId, revivePlayer]);
+  }, [grantLives, isDaily, levelId, revivePlayer, unlockDailyAttempt]);
 
   const onSpendCoinsRevive = useCallback(() => {
-    if (spendCoinsForRevive()) {
+    if (spendCoinsForLivesRefill()) {
       revivePlayer();
     }
-  }, [revivePlayer, spendCoinsForRevive]);
+  }, [revivePlayer, spendCoinsForLivesRefill]);
 
   const onRestart = useCallback(() => {
     if (level) {
       initFromLevel(level);
     }
   }, [initFromLevel, level]);
+
+  const onPressTopRestart = useCallback(() => {
+    if (status !== 'playing' || mistakes === 0) {
+      onRestart();
+      return;
+    }
+    if (isDaily) {
+      setDialog('dailyRestartBlocked');
+      return;
+    }
+    setDialog('restartConfirm');
+  }, [isDaily, mistakes, onRestart, status]);
+
+  const onRestartOrExit = useCallback(() => {
+    if (isDaily || state.lives <= 0) {
+      navigation.goBack();
+      return;
+    }
+    onRestart();
+  }, [isDaily, navigation, onRestart, state.lives]);
 
   const onNext = useCallback(async () => {
     if (isDaily) {
@@ -518,7 +569,7 @@ const GameScreen = ({navigation, route}: Props) => {
             </TouchableOpacity>
             <TouchableOpacity
               activeOpacity={0.75}
-              onPress={onRestart}
+              onPress={onPressTopRestart}
               accessibilityLabel="Restart level"
               style={styles.circleBtn}>
               <RestartIcon size={18} color={colors.text} />
@@ -609,13 +660,16 @@ const GameScreen = ({navigation, route}: Props) => {
 
       <OutOfHeartsSheet
         visible={status === 'lost'}
+        isDaily={isDaily}
         remainingArrows={arrows.length}
         levelLabel={levelLabel}
+        globalLives={state.lives}
+        livesUpdatedAt={state.livesUpdatedAt}
         rewardedReady={rewardedReady}
         coins={state.coins}
         onWatchAdRevive={onWatchAdRevive}
         onSpendCoinsRevive={onSpendCoinsRevive}
-        onRestart={onRestart}
+        onRestartOrExit={onRestartOrExit}
       />
 
       {status === 'won' && completionMs !== null ? (
@@ -640,8 +694,14 @@ const GameScreen = ({navigation, route}: Props) => {
 
       <ThemedDialog
         visible={dialog === 'leave'}
-        title="Leave puzzle?"
-        message="Your progress on this board will be lost."
+        title={isDaily && mistakes > 0 ? 'Leave daily puzzle?' : 'Leave puzzle?'}
+        message={
+          mistakes === 0
+            ? 'Your progress on this board will be lost.'
+            : isDaily
+              ? "You've already used a heart on today's Daily puzzle. Leaving now ends today's free attempt."
+              : "You've already lost a heart on this board. Leaving now costs 1 life."
+        }
         icon={<AlertIcon size={28} color={colors.danger} />}
         secondaryLabel="Stay"
         secondaryVariant="outline"
@@ -650,9 +710,48 @@ const GameScreen = ({navigation, route}: Props) => {
         primaryVariant="danger"
         onPrimary={() => {
           setDialog(null);
+          if (mistakes > 0) {
+            if (isDaily) {
+              markDailyFailed(dateKey);
+            } else {
+              consumeGlobalLife();
+            }
+          }
           navigation.goBack();
         }}
         onDismiss={() => setDialog(null)}
+      />
+
+      <ThemedDialog
+        visible={dialog === 'restartConfirm'}
+        title="Restart level?"
+        message="You've already lost a heart on this board. Restarting costs 1 life."
+        icon={<AlertIcon size={28} color={colors.danger} />}
+        secondaryLabel="Cancel"
+        secondaryVariant="outline"
+        onSecondary={() => setDialog(null)}
+        primaryLabel="Restart"
+        primaryVariant="danger"
+        onPrimary={() => {
+          setDialog(null);
+          consumeGlobalLife();
+          if (stateRef.current.lives <= 1) {
+            navigation.goBack();
+            return;
+          }
+          onRestart();
+        }}
+        onDismiss={() => setDialog(null)}
+      />
+
+      <ThemedDialog
+        visible={dialog === 'dailyRestartBlocked'}
+        title="Restart unavailable"
+        message="Daily puzzles can't be restarted for free after a mistake. Finish this attempt or continue with an ad if you run out of hearts."
+        icon={<AlertIcon size={28} color={colors.accent} />}
+        primaryLabel="Got it"
+        primaryVariant="accent"
+        onPrimary={() => setDialog(null)}
       />
 
       <ThemedDialog

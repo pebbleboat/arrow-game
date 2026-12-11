@@ -98,6 +98,13 @@ export const ECONOMY = {
   chapterUnlockRewardCoins: 100,
 } as const;
 
+export const LIVES_CONFIG = {
+  maxLives: 5,
+  regenIntervalMs: 5 * 60 * 1000,
+  adRewardLives: 2,
+  refillCostCoins: ECONOMY.reviveCostCoins,
+} as const;
+
 export const AD_FREQUENCY = {
   minLevelForInterstitial: 6,
   completedLevelsInterval: 3,

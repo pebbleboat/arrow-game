@@ -1,4 +1,4 @@
-import React, {useEffect} from 'react';
+import React, {useEffect, useState} from 'react';
 import {Modal, StyleSheet, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import Animated, {
@@ -8,34 +8,57 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import {ECONOMY} from '../../config/game';
+import {LIVES_CONFIG} from '../../config/game';
+import {formatLifeCountdown, msUntilNextLife} from '../../services/lives';
 import {colors, radii} from '../../theme';
 import {HeartIcon} from '../icons/Icons';
 import {AppText, PillButton} from '../ui';
 
 type Props = {
   visible: boolean;
+  isDaily: boolean;
   remainingArrows: number;
   levelLabel: string;
+  globalLives: number;
+  livesUpdatedAt: number | null;
   rewardedReady: boolean;
   coins: number;
   onWatchAdRevive: () => void;
   onSpendCoinsRevive: () => void;
-  onRestart: () => void;
+  onRestartOrExit: () => void;
 };
 
 const OutOfHeartsSheet = ({
   visible,
+  isDaily,
   remainingArrows,
   levelLabel,
+  globalLives,
+  livesUpdatedAt,
   rewardedReady,
   coins,
   onWatchAdRevive,
   onSpendCoinsRevive,
-  onRestart,
+  onRestartOrExit,
 }: Props) => {
   const backdropOpacity = useSharedValue(0);
   const translateY = useSharedValue(360);
+  const [msLeft, setMsLeft] = useState(() =>
+    msUntilNextLife({lives: globalLives, livesUpdatedAt}, Date.now()),
+  );
+
+  useEffect(() => {
+    if (!visible || isDaily || globalLives >= LIVES_CONFIG.maxLives) {
+      return;
+    }
+    const tick = () =>
+      setMsLeft(
+        msUntilNextLife({lives: globalLives, livesUpdatedAt}, Date.now()),
+      );
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [globalLives, isDaily, livesUpdatedAt, visible]);
 
   useEffect(() => {
     if (visible) {
@@ -62,7 +85,8 @@ const OutOfHeartsSheet = ({
     return null;
   }
 
-  const canAffordRevive = coins >= ECONOMY.reviveCostCoins;
+  const canAffordRevive = coins >= LIVES_CONFIG.refillCostCoins;
+  const canRestartLevel = !isDaily && globalLives > 0;
 
   return (
     <Modal
@@ -70,7 +94,7 @@ const OutOfHeartsSheet = ({
       transparent
       animationType="none"
       statusBarTranslucent
-      onRequestClose={onRestart}>
+      onRequestClose={onRestartOrExit}>
       <View style={styles.root}>
         <Animated.View
           style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]}
@@ -82,21 +106,35 @@ const OutOfHeartsSheet = ({
             </View>
 
             <AppText variant="h1" color={colors.text} style={styles.title}>
-              Out of hearts
+              {isDaily ? 'Daily attempt lost' : 'Out of hearts'}
             </AppText>
             <AppText
               variant="body"
               color={colors.textMuted}
               style={styles.subtitle}>
-              You were close. {remainingArrows}{' '}
-              {remainingArrows === 1 ? 'arrow' : 'arrows'} left on {levelLabel}.
+              {isDaily
+                ? `You used all 3 attempts (${remainingArrows} ${remainingArrows === 1 ? 'arrow' : 'arrows'} left). Watch a short ad to keep playing!`
+                : `You were close. ${remainingArrows} ${remainingArrows === 1 ? 'arrow' : 'arrows'} left on ${levelLabel}.`}
             </AppText>
+
+            {!isDaily ? (
+              <View style={styles.livesBadge}>
+                <HeartIcon size={14} color={colors.danger} filled />
+                <AppText variant="captionBold" color={colors.text}>
+                  {globalLives > 0
+                    ? `${globalLives}/${LIVES_CONFIG.maxLives} global lives left`
+                    : `0/${LIVES_CONFIG.maxLives} lives · Next in ${formatLifeCountdown(msLeft)}`}
+                </AppText>
+              </View>
+            ) : null}
 
             <View style={styles.buttons}>
               <PillButton
                 label={
                   rewardedReady
-                    ? 'Watch a short ad · continue'
+                    ? isDaily
+                      ? 'Watch a short ad · continue'
+                      : `Watch a short ad · +${LIVES_CONFIG.adRewardLives} lives & continue`
                     : 'Ad not ready'
                 }
                 variant="accent"
@@ -104,19 +142,25 @@ const OutOfHeartsSheet = ({
                 disabled={!rewardedReady}
                 onPress={onWatchAdRevive}
               />
-              <PillButton
-                label={`Use ${ECONOMY.reviveCostCoins} coins · revive`}
-                variant="outline"
-                height={56}
-                disabled={!canAffordRevive}
-                onPress={onSpendCoinsRevive}
-              />
+              {!isDaily ? (
+                <PillButton
+                  label={`Use ${LIVES_CONFIG.refillCostCoins} coins · refill 5/5 & continue`}
+                  variant="outline"
+                  height={56}
+                  disabled={!canAffordRevive}
+                  onPress={onSpendCoinsRevive}
+                />
+              ) : null}
               <TouchableOpacity
                 activeOpacity={0.7}
-                onPress={onRestart}
+                onPress={onRestartOrExit}
                 style={styles.restartTouch}>
                 <AppText variant="buttonSmall" color={colors.textMuted}>
-                  Restart level
+                  {canRestartLevel
+                    ? 'Restart level'
+                    : isDaily
+                      ? 'Leave daily'
+                      : 'Back to Home'}
                 </AppText>
               </TouchableOpacity>
             </View>
@@ -157,7 +201,18 @@ const styles = StyleSheet.create({
   subtitle: {
     textAlign: 'center',
     marginTop: 6,
-    marginBottom: 24,
+    marginBottom: 14,
+    lineHeight: 22,
+  },
+  livesBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.surfaceDeep,
+    borderRadius: radii.pill(32),
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    marginBottom: 20,
   },
   buttons: {
     width: '100%',

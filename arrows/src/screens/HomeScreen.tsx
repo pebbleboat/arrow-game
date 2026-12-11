@@ -5,6 +5,7 @@ import {useNavigation} from '@react-navigation/native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import Svg, {Path} from 'react-native-svg';
 import AdBanner from '../../app/ads/AdBanner';
+import {LIVES_CONFIG} from '../config/game';
 import {useAppState} from '../context/AppContext';
 import type {RootStackParamList} from '../navigation/types';
 import {
@@ -13,8 +14,9 @@ import {
   msUntilNextLocalMidnight,
 } from '../services/daily';
 import {colors, radii} from '../theme';
+import OutOfLivesSheet from '../components/game/OutOfLivesSheet';
 import {ArrowLogoIcon, CoinIcon, FlameIcon} from '../components/icons/Icons';
-import {AppText, Card, PillButton} from '../components/ui';
+import {AppText, Card, LivesPill, PillButton} from '../components/ui';
 
 const DailyCountdown = memo(({completedToday}: {completedToday: boolean}) => {
   const [msLeft, setMsLeft] = useState(() => msUntilNextLocalMidnight());
@@ -69,6 +71,37 @@ const HomeScreen = () => {
   const {state} = useAppState();
   const todayKey = formatLocalDateKey();
   const completedToday = state.streak.lastDailyCompletedDate === todayKey;
+  const dailyLocked = state.dailyFailedDate === todayKey;
+  const [sheetState, setSheetState] = useState<{
+    mode: 'lives' | 'dailyLocked';
+    pendingTarget?: 'level' | 'daily';
+  } | null>(null);
+
+  const handlePlayLevel = () => {
+    if (state.lives <= 0) {
+      setSheetState({mode: 'lives', pendingTarget: 'level'});
+      return;
+    }
+    navigation.navigate('Game', {
+      mode: 'level',
+      levelId: state.currentLevel,
+    });
+  };
+
+  const handlePlayDaily = () => {
+    if (completedToday) {
+      navigation.navigate('DailyStreak');
+      return;
+    }
+    if (dailyLocked) {
+      setSheetState({mode: 'dailyLocked', pendingTarget: 'daily'});
+      return;
+    }
+    navigation.navigate('Game', {
+      mode: 'daily',
+      dateKey: todayKey,
+    });
+  };
 
   return (
     <SafeAreaView edges={['top']} style={styles.safe}>
@@ -80,14 +113,24 @@ const HomeScreen = () => {
             activeOpacity={0.8}
             onPress={() => navigation.navigate('DailyStreak')}
             style={styles.pillChip}>
-            <FlameIcon size={18} color={colors.accent} />
+            <FlameIcon size={16} color={colors.accent} />
             <AppText variant="captionBold" color={colors.text}>
-              {state.streak.streak} day streak
+              {state.streak.streak}d streak
             </AppText>
           </TouchableOpacity>
 
+          <LivesPill
+            lives={state.lives}
+            livesUpdatedAt={state.livesUpdatedAt}
+            onPress={() => {
+              if (state.lives < LIVES_CONFIG.maxLives) {
+                setSheetState({mode: 'lives'});
+              }
+            }}
+          />
+
           <View style={styles.pillChip}>
-            <CoinIcon size={18} color={colors.accent} />
+            <CoinIcon size={16} color={colors.accent} />
             <AppText variant="captionBold" color={colors.text}>
               {state.coins}
             </AppText>
@@ -123,12 +166,7 @@ const HomeScreen = () => {
             label="Play"
             variant="accent"
             height={68}
-            onPress={() =>
-              navigation.navigate('Game', {
-                mode: 'level',
-                levelId: state.currentLevel,
-              })
-            }
+            onPress={handlePlayLevel}
           />
 
           <Card style={styles.dailyCard}>
@@ -140,17 +178,10 @@ const HomeScreen = () => {
             </View>
             <TouchableOpacity
               activeOpacity={0.8}
-              onPress={() =>
-                completedToday
-                  ? navigation.navigate('DailyStreak')
-                  : navigation.navigate('Game', {
-                      mode: 'daily',
-                      dateKey: todayKey,
-                    })
-              }
+              onPress={handlePlayDaily}
               style={styles.dailyBtn}>
               <AppText variant="buttonSmall" color={colors.accent}>
-                {completedToday ? 'Done' : 'Start'}
+                {completedToday ? 'Done' : dailyLocked ? 'Ad retry' : 'Start'}
               </AppText>
             </TouchableOpacity>
           </Card>
@@ -162,6 +193,27 @@ const HomeScreen = () => {
           ) : null}
         </View>
       </View>
+
+      <OutOfLivesSheet
+        visible={Boolean(sheetState)}
+        mode={sheetState?.mode ?? 'lives'}
+        onClose={() => setSheetState(null)}
+        onUnlocked={() => {
+          const target = sheetState?.pendingTarget;
+          setSheetState(null);
+          if (target === 'level') {
+            navigation.navigate('Game', {
+              mode: 'level',
+              levelId: state.currentLevel,
+            });
+          } else if (target === 'daily') {
+            navigation.navigate('Game', {
+              mode: 'daily',
+              dateKey: todayKey,
+            });
+          }
+        }}
+      />
     </SafeAreaView>
   );
 };
@@ -188,15 +240,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
   pillChip: {
-    minHeight: 48,
+    minHeight: 40,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     backgroundColor: colors.surface,
-    paddingHorizontal: 16,
-    borderRadius: 24,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
   },
   hero: {
     alignItems: 'center',

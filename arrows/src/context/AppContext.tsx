@@ -9,12 +9,19 @@ import React, {
   useState,
 } from 'react';
 import {AppState} from 'react-native';
-import {CHAPTER_SIZE, ECONOMY} from '../config/game';
+import {CHAPTER_SIZE, ECONOMY, LIVES_CONFIG} from '../config/game';
 import {
   applyDailyCompletion,
   formatLocalDateKey,
   resolveStreakOnDate,
 } from '../services/daily';
+import {
+  addGlobalLivesAt,
+  consumeGlobalLifeAt,
+  msUntilNextLife,
+  refillGlobalLives,
+  resolveLivesAt,
+} from '../services/lives';
 import {
   createDefaultState,
   storage,
@@ -24,6 +31,12 @@ import {
 type Action =
   | {type: 'HYDRATE'; payload: PersistedAppState}
   | {type: 'ROLLOVER_DATE'; todayKey: string}
+  | {type: 'REFRESH_LIVES'; now: number}
+  | {type: 'CONSUME_GLOBAL_LIFE'; now: number}
+  | {type: 'GRANT_LIVES'; amount: number; now: number}
+  | {type: 'SPEND_COINS_REFILL_LIVES'}
+  | {type: 'MARK_DAILY_FAILED'; dateKey: string}
+  | {type: 'UNLOCK_DAILY_ATTEMPT'}
   | {
       type: 'COMPLETE_LEVEL';
       level: number;
@@ -40,7 +53,6 @@ type Action =
   | {type: 'DOUBLE_DAILY_REWARD'; bonusCoins: number}
   | {type: 'USE_HINT'}
   | {type: 'SPEND_COINS_HINT'}
-  | {type: 'SPEND_COINS_REVIVE'}
   | {type: 'GRANT_HINTS'; amount: number}
   | {type: 'RECORD_INTERSTITIAL'; now: number}
   | {type: 'SET_SOUND'; enabled: boolean}
@@ -56,11 +68,77 @@ function reducer(state: PersistedAppState, action: Action): PersistedAppState {
 
     case 'ROLLOVER_DATE': {
       const nextStreak = resolveStreakOnDate(state.streak, action.todayKey);
-      if (nextStreak === state.streak) {
+      const nextLives = resolveLivesAt(
+        {lives: state.lives, livesUpdatedAt: state.livesUpdatedAt},
+        Date.now(),
+      );
+      if (
+        nextStreak === state.streak &&
+        nextLives.lives === state.lives &&
+        nextLives.livesUpdatedAt === state.livesUpdatedAt
+      ) {
         return state;
       }
-      return {...state, streak: nextStreak};
+      return {
+        ...state,
+        streak: nextStreak,
+        ...nextLives,
+      };
     }
+
+    case 'REFRESH_LIVES': {
+      const nextLives = resolveLivesAt(
+        {lives: state.lives, livesUpdatedAt: state.livesUpdatedAt},
+        action.now,
+      );
+      if (
+        nextLives.lives === state.lives &&
+        nextLives.livesUpdatedAt === state.livesUpdatedAt
+      ) {
+        return state;
+      }
+      return {...state, ...nextLives};
+    }
+
+    case 'CONSUME_GLOBAL_LIFE': {
+      const nextLives = consumeGlobalLifeAt(
+        {lives: state.lives, livesUpdatedAt: state.livesUpdatedAt},
+        action.now,
+      );
+      return {...state, ...nextLives};
+    }
+
+    case 'GRANT_LIVES': {
+      const nextLives = addGlobalLivesAt(
+        {lives: state.lives, livesUpdatedAt: state.livesUpdatedAt},
+        action.amount,
+        action.now,
+      );
+      return {...state, ...nextLives};
+    }
+
+    case 'SPEND_COINS_REFILL_LIVES': {
+      if (state.coins < LIVES_CONFIG.refillCostCoins) {
+        return state;
+      }
+      return {
+        ...state,
+        coins: state.coins - LIVES_CONFIG.refillCostCoins,
+        ...refillGlobalLives(),
+      };
+    }
+
+    case 'MARK_DAILY_FAILED':
+      return {
+        ...state,
+        dailyFailedDate: action.dateKey,
+      };
+
+    case 'UNLOCK_DAILY_ATTEMPT':
+      return {
+        ...state,
+        dailyFailedDate: null,
+      };
 
     case 'COMPLETE_LEVEL': {
       const prevStars = state.starsByLevel[action.level] ?? 0;
@@ -129,6 +207,7 @@ function reducer(state: PersistedAppState, action: Action): PersistedAppState {
           streak: nextState,
           totalMoves: state.totalMoves + action.moves,
           dailyCompletedDates,
+          dailyFailedDate: null,
         };
       }
 
@@ -139,6 +218,7 @@ function reducer(state: PersistedAppState, action: Action): PersistedAppState {
         hints: state.hints + hintsEarned,
         totalMoves: state.totalMoves + action.moves,
         dailyCompletedDates,
+        dailyFailedDate: null,
       };
     }
 
@@ -161,15 +241,6 @@ function reducer(state: PersistedAppState, action: Action): PersistedAppState {
       return {
         ...state,
         coins: state.coins - ECONOMY.hintCostCoins,
-      };
-
-    case 'SPEND_COINS_REVIVE':
-      if (state.coins < ECONOMY.reviveCostCoins) {
-        return state;
-      }
-      return {
-        ...state,
-        coins: state.coins - ECONOMY.reviveCostCoins,
       };
 
     case 'GRANT_HINTS':
@@ -234,6 +305,12 @@ type AppActions = {
   consumeHintInventory: () => boolean;
   spendCoinsForHint: () => boolean;
   spendCoinsForRevive: () => boolean;
+  consumeGlobalLife: () => void;
+  grantLives: (amount: number) => void;
+  spendCoinsForLivesRefill: () => boolean;
+  markDailyFailed: (dateKey: string) => void;
+  unlockDailyAttempt: () => void;
+  refreshLives: () => void;
   grantHints: (amount: number) => void;
   recordInterstitialShown: (now?: number) => void;
   setSoundEnabled: (enabled: boolean) => void;
@@ -278,9 +355,14 @@ export const AppProvider = ({children}: PropsWithChildren) => {
         return;
       }
       const todayKey = formatLocalDateKey();
+      const nextLives = resolveLivesAt(
+        {lives: loaded.lives, livesUpdatedAt: loaded.livesUpdatedAt},
+        Date.now(),
+      );
       const rolled = {
         ...loaded,
         streak: resolveStreakOnDate(loaded.streak, todayKey),
+        ...nextLives,
       };
       dispatch({type: 'HYDRATE', payload: rolled});
       setHydrated(true);
@@ -305,6 +387,20 @@ export const AppProvider = ({children}: PropsWithChildren) => {
     });
     return () => sub.remove();
   }, []);
+
+  useEffect(() => {
+    if (!hydrated || state.lives >= LIVES_CONFIG.maxLives) {
+      return;
+    }
+    const waitMs = msUntilNextLife(
+      {lives: state.lives, livesUpdatedAt: state.livesUpdatedAt},
+      Date.now(),
+    );
+    const timer = setTimeout(() => {
+      dispatch({type: 'REFRESH_LIVES', now: Date.now()});
+    }, Math.max(250, waitMs + 50));
+    return () => clearTimeout(timer);
+  }, [hydrated, state.lives, state.livesUpdatedAt]);
 
   const stateRef = React.useRef(state);
   stateRef.current = state;
@@ -344,11 +440,39 @@ export const AppProvider = ({children}: PropsWithChildren) => {
   }, []);
 
   const spendCoinsForRevive = useCallback(() => {
-    if (stateRef.current.coins < ECONOMY.reviveCostCoins) {
+    if (stateRef.current.coins < LIVES_CONFIG.refillCostCoins) {
       return false;
     }
-    dispatch({type: 'SPEND_COINS_REVIVE'});
+    dispatch({type: 'SPEND_COINS_REFILL_LIVES'});
     return true;
+  }, []);
+
+  const consumeGlobalLife = useCallback(() => {
+    dispatch({type: 'CONSUME_GLOBAL_LIFE', now: Date.now()});
+  }, []);
+
+  const grantLives = useCallback((amount: number) => {
+    dispatch({type: 'GRANT_LIVES', amount, now: Date.now()});
+  }, []);
+
+  const spendCoinsForLivesRefill = useCallback(() => {
+    if (stateRef.current.coins < LIVES_CONFIG.refillCostCoins) {
+      return false;
+    }
+    dispatch({type: 'SPEND_COINS_REFILL_LIVES'});
+    return true;
+  }, []);
+
+  const markDailyFailed = useCallback((dateKey: string) => {
+    dispatch({type: 'MARK_DAILY_FAILED', dateKey});
+  }, []);
+
+  const unlockDailyAttempt = useCallback(() => {
+    dispatch({type: 'UNLOCK_DAILY_ATTEMPT'});
+  }, []);
+
+  const refreshLives = useCallback(() => {
+    dispatch({type: 'REFRESH_LIVES', now: Date.now()});
   }, []);
 
   const grantHints = useCallback((amount: number) => {
@@ -387,6 +511,12 @@ export const AppProvider = ({children}: PropsWithChildren) => {
       consumeHintInventory,
       spendCoinsForHint,
       spendCoinsForRevive,
+      consumeGlobalLife,
+      grantLives,
+      spendCoinsForLivesRefill,
+      markDailyFailed,
+      unlockDailyAttempt,
+      refreshLives,
       grantHints,
       recordInterstitialShown,
       setSoundEnabled,
@@ -398,17 +528,23 @@ export const AppProvider = ({children}: PropsWithChildren) => {
     [
       completeDaily,
       completeLevel,
+      consumeGlobalLife,
       consumeHintInventory,
       doubleDailyReward,
       grantHints,
+      grantLives,
+      markDailyFailed,
       markNotificationPrompted,
       recordInterstitialShown,
+      refreshLives,
       setHapticsEnabled,
       setNotificationsEnabled,
       setRemoveAds,
       setSoundEnabled,
       spendCoinsForHint,
+      spendCoinsForLivesRefill,
       spendCoinsForRevive,
+      unlockDailyAttempt,
     ],
   );
 

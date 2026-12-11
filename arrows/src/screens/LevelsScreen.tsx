@@ -9,9 +9,10 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import OutOfLivesSheet from '../components/game/OutOfLivesSheet';
 import {ChevronLeftIcon, StarIcon} from '../components/icons/Icons';
-import {AppText, Card} from '../components/ui';
-import {CHAPTER_SIZE, ECONOMY, getChapterMeta} from '../config/game';
+import {AppText, Card, LivesPill} from '../components/ui';
+import {CHAPTER_SIZE, ECONOMY, getChapterMeta, LIVES_CONFIG} from '../config/game';
 import {useAppState} from '../context/AppContext';
 import type {RootStackParamList} from '../navigation/types';
 import {colors} from '../theme';
@@ -26,6 +27,8 @@ const LevelsScreen = () => {
     (state.highestUnlockedLevel - 1) / CHAPTER_SIZE,
   );
   const [chapterIndex, setChapterIndex] = useState(currentChapterIdx);
+  const [livesSheetLevel, setLivesSheetLevel] = useState<number | null>(null);
+  const [showLivesSheet, setShowLivesSheet] = useState(false);
 
   const meta = getChapterMeta(chapterIndex);
   const maxChapterStars = CHAPTER_SIZE * 3;
@@ -90,9 +93,21 @@ const LevelsScreen = () => {
           </TouchableOpacity>
         </View>
 
-        <View style={styles.progressTrack}>
-          <View
-            style={[styles.progressFill, {width: `${progressPct * 100}%`}]}
+        <View style={styles.progressRow}>
+          <View style={styles.progressTrack}>
+            <View
+              style={[styles.progressFill, {width: `${progressPct * 100}%`}]}
+            />
+          </View>
+          <LivesPill
+            lives={state.lives}
+            livesUpdatedAt={state.livesUpdatedAt}
+            onPress={() => {
+              if (state.lives < LIVES_CONFIG.maxLives) {
+                setLivesSheetLevel(null);
+                setShowLivesSheet(true);
+              }
+            }}
           />
         </View>
       </View>
@@ -115,9 +130,14 @@ const LevelsScreen = () => {
                 key={lvl}
                 activeOpacity={0.8}
                 disabled={!unlocked}
-                onPress={() =>
-                  navigation.navigate('Game', {mode: 'level', levelId: lvl})
-                }
+                onPress={() => {
+                  if (state.lives <= 0) {
+                    setLivesSheetLevel(lvl);
+                    setShowLivesSheet(true);
+                    return;
+                  }
+                  navigation.navigate('Game', {mode: 'level', levelId: lvl});
+                }}
                 style={[
                   styles.node,
                   {
@@ -167,6 +187,23 @@ const LevelsScreen = () => {
           </AppText>
         </Card>
       </ScrollView>
+
+      <OutOfLivesSheet
+        visible={showLivesSheet}
+        mode="lives"
+        onClose={() => {
+          setShowLivesSheet(false);
+          setLivesSheetLevel(null);
+        }}
+        onUnlocked={() => {
+          const lvl = livesSheetLevel;
+          setShowLivesSheet(false);
+          setLivesSheetLevel(null);
+          if (lvl !== null) {
+            navigation.navigate('Game', {mode: 'level', levelId: lvl});
+          }
+        }}
+      />
     </SafeAreaView>
   );
 };
@@ -203,11 +240,17 @@ const styles = StyleSheet.create({
   headerTitleWrap: {
     flex: 1,
   },
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 12,
+  },
   progressTrack: {
+    flex: 1,
     height: 6,
     borderRadius: 3,
     backgroundColor: colors.surface,
-    marginTop: 14,
     overflow: 'hidden',
   },
   progressFill: {

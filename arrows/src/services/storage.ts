@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {ECONOMY} from '../config/game';
+import {ECONOMY, LIVES_CONFIG} from '../config/game';
 import {localstorageKeys} from '../../app/utils/localstorageKeys';
 import type {StreakState} from './daily';
 
-export const STORAGE_VERSION = 1;
+export const STORAGE_VERSION = 2;
 const STORAGE_KEY = 'arrows_persisted_state_v1';
 
 export type PersistedSettings = {
@@ -27,8 +27,11 @@ export type PersistedAppState = {
   totalMoves: number;
   coins: number;
   hints: number;
+  lives: number;
+  livesUpdatedAt: number | null;
   streak: StreakState;
   dailyCompletedDates: string[];
+  dailyFailedDate: string | null;
   settings: PersistedSettings;
   notificationPrompted: boolean;
   removeAds: boolean;
@@ -48,6 +51,8 @@ export function createDefaultState(initialLevel = 1): PersistedAppState {
     totalMoves: 0,
     coins: ECONOMY.initialCoins,
     hints: ECONOMY.initialHints,
+    lives: LIVES_CONFIG.maxLives,
+    livesUpdatedAt: null,
     streak: {
       streak: 0,
       freezes: ECONOMY.initialFreezes,
@@ -56,6 +61,7 @@ export function createDefaultState(initialLevel = 1): PersistedAppState {
       freezeUsedOnDate: null,
     },
     dailyCompletedDates: [],
+    dailyFailedDate: null,
     settings: {
       soundEnabled: true,
       hapticsEnabled: true,
@@ -100,6 +106,16 @@ export function migratePersistedState(
     mergedLevel,
     Number(parsed.highestUnlockedLevel) || 1,
   );
+  const parsedLives =
+    typeof parsed.lives === 'number' && Number.isFinite(parsed.lives)
+      ? Math.max(0, Math.min(LIVES_CONFIG.maxLives, Math.floor(parsed.lives)))
+      : LIVES_CONFIG.maxLives;
+  const parsedLivesUpdatedAt =
+    parsedLives < LIVES_CONFIG.maxLives &&
+    typeof parsed.livesUpdatedAt === 'number' &&
+    Number.isFinite(parsed.livesUpdatedAt)
+      ? parsed.livesUpdatedAt
+      : null;
 
   return {
     ...base,
@@ -107,6 +123,10 @@ export function migratePersistedState(
     version: STORAGE_VERSION,
     currentLevel: mergedLevel,
     highestUnlockedLevel: mergedUnlocked,
+    lives: parsedLives,
+    livesUpdatedAt: parsedLivesUpdatedAt,
+    dailyFailedDate:
+      typeof parsed.dailyFailedDate === 'string' ? parsed.dailyFailedDate : null,
     starsByLevel: parsed.starsByLevel ?? base.starsByLevel,
     bestTimeByLevel: parsed.bestTimeByLevel ?? base.bestTimeByLevel,
     dailyCompletedDates: Array.isArray(parsed.dailyCompletedDates)

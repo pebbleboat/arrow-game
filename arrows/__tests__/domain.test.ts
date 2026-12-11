@@ -4,7 +4,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 
 import {generateDailyLevel} from '../app/game/engine/generator';
-import {calculateStars, ECONOMY} from '../src/config/game';
+import {calculateStars, ECONOMY, LIVES_CONFIG} from '../src/config/game';
 import {shouldShowInterstitial} from '../src/services/adFrequency';
 import {
   applyDailyCompletion,
@@ -14,7 +14,18 @@ import {
   resolveStreakOnDate,
   type StreakState,
 } from '../src/services/daily';
-import {migratePersistedState} from '../src/services/storage';
+import {
+  addGlobalLivesAt,
+  consumeGlobalLifeAt,
+  formatLifeCountdown,
+  msUntilNextLife,
+  refillGlobalLives,
+  resolveLivesAt,
+} from '../src/services/lives';
+import {
+  migratePersistedState,
+  STORAGE_VERSION,
+} from '../src/services/storage';
 
 describe('star calculation', () => {
   test('awards 3 stars on fast clean clear, 2 on minor slip, 1 otherwise', () => {
@@ -188,11 +199,80 @@ describe('interstitial ad frequency', () => {
 });
 
 describe('storage migration', () => {
-  test('preserves legacy currentLevel for existing Play Store players', () => {
+  test('preserves legacy currentLevel and migrates v1 to v2 with full lives', () => {
     const migrated = migratePersistedState(null, '12');
-    expect(migrated.version).toBe(1);
+    expect(migrated.version).toBe(STORAGE_VERSION);
     expect(migrated.currentLevel).toBe(12);
     expect(migrated.highestUnlockedLevel).toBe(12);
     expect(migrated.coins).toBe(ECONOMY.initialCoins);
+    expect(migrated.lives).toBe(LIVES_CONFIG.maxLives);
+    expect(migrated.livesUpdatedAt).toBeNull();
+
+    const fromV1 = migratePersistedState(
+      {
+        version: 1,
+        currentLevel: 8,
+        highestUnlockedLevel: 10,
+        coins: 240,
+      },
+      '8',
+    );
+    expect(fromV1.version).toBe(STORAGE_VERSION);
+    expect(fromV1.coins).toBe(240);
+    expect(fromV1.lives).toBe(LIVES_CONFIG.maxLives);
+  });
+});
+
+describe('global lives and 5-minute regeneration', () => {
+  const interval = LIVES_CONFIG.regenIntervalMs; // 5 minutes
+
+  test('consuming lives starts the regen clock and caps at 0', () => {
+    const t0 = 1_000_000;
+    const afterOne = consumeGlobalLifeAt(
+      {lives: 5, livesUpdatedAt: null},
+      t0,
+    );
+    expect(afterOne.lives).toBe(4);
+    expect(afterOne.livesUpdatedAt).toBe(t0);
+
+    const afterTwo = consumeGlobalLifeAt(afterOne, t0 + 60_000);
+    expect(afterTwo.lives).toBe(3);
+    expect(afterTwo.livesUpdatedAt).toBe(t0); // Anchor preserved!
+  });
+
+  test('resolves offline regen preserving partial progress and stopping at max', () => {
+    const t0 = 1_000_000;
+    const partial = resolveLivesAt(
+      {lives: 2, livesUpdatedAt: t0},
+      t0 + interval * 2 + 90_000, // 2 full intervals + 1m30s leftover
+    );
+    expect(partial.lives).toBe(4);
+    expect(partial.livesUpdatedAt).toBe(t0 + interval * 2);
+    expect(msUntilNextLife(partial, t0 + interval * 2 + 90_000)).toBe(
+      interval - 90_000,
+    );
+
+    const full = resolveLivesAt(partial, t0 + interval * 5);
+    expect(full.lives).toBe(5);
+    expect(full.livesUpdatedAt).toBeNull();
+    expect(msUntilNextLife(full, t0 + interval * 5)).toBe(0);
+  });
+
+  test('ad grant (+2) and coin refill (5/5) respect bounds and format MM:SS', () => {
+    const t0 = 5_000_000;
+    const added = addGlobalLivesAt(
+      {lives: 1, livesUpdatedAt: t0},
+      LIVES_CONFIG.adRewardLives,
+      t0 + 10_000,
+    );
+    expect(added.lives).toBe(3);
+    expect(added.livesUpdatedAt).toBe(t0);
+
+    const capped = addGlobalLivesAt(added, 5, t0 + 20_000);
+    expect(capped.lives).toBe(5);
+    expect(capped.livesUpdatedAt).toBeNull();
+
+    expect(refillGlobalLives()).toEqual({lives: 5, livesUpdatedAt: null});
+    expect(formatLifeCountdown(4 * 60 * 1000 + 5_000)).toBe('04:05');
   });
 });

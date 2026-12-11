@@ -1,8 +1,9 @@
-import React, {useMemo} from 'react';
+import React, {useMemo, useState} from 'react';
 import {ScrollView, StyleSheet, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import OutOfLivesSheet from '../components/game/OutOfLivesSheet';
 import {
   CheckIcon,
   ChevronLeftIcon,
@@ -22,6 +23,8 @@ const DailyStreakScreen = () => {
   const {state} = useAppState();
   const todayKey = formatLocalDateKey();
   const completedToday = state.streak.lastDailyCompletedDate === todayKey;
+  const dailyLocked = state.dailyFailedDate === todayKey && !completedToday;
+  const [showDailyUnlock, setShowDailyUnlock] = useState(false);
 
   const weekDays = useMemo(
     () => getWeekStreakDays(state.streak, todayKey),
@@ -112,14 +115,34 @@ const DailyStreakScreen = () => {
 
       <View style={styles.footer}>
         <PillButton
-          label={completedToday ? 'Play daily again' : "Play today's puzzle"}
+          label={
+            completedToday
+              ? 'Play daily again'
+              : dailyLocked
+                ? 'Watch ad · unlock daily'
+                : "Play today's puzzle"
+          }
           variant="accent"
           height={60}
-          onPress={() =>
-            navigation.navigate('Game', {mode: 'daily', dateKey: todayKey})
-          }
+          onPress={() => {
+            if (dailyLocked) {
+              setShowDailyUnlock(true);
+              return;
+            }
+            navigation.navigate('Game', {mode: 'daily', dateKey: todayKey});
+          }}
         />
       </View>
+
+      <OutOfLivesSheet
+        visible={showDailyUnlock}
+        mode="dailyLocked"
+        onClose={() => setShowDailyUnlock(false)}
+        onUnlocked={() => {
+          setShowDailyUnlock(false);
+          navigation.navigate('Game', {mode: 'daily', dateKey: todayKey});
+        }}
+      />
     </SafeAreaView>
   );
 };

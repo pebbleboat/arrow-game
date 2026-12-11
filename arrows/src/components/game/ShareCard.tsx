@@ -27,7 +27,7 @@ export const ShareCard = forwardRef<ShareCardRef, Props>(
             <View style={styles.brandRow}>
               <ArrowLogoIcon size={24} color={colors.accent} />
               <AppText variant="h2" color={colors.text}>
-                Arrows
+                Vectra
               </AppText>
             </View>
 

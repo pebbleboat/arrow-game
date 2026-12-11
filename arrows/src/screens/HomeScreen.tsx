@@ -143,7 +143,7 @@ const HomeScreen = () => {
               <ArrowLogoIcon size={34} color={colors.accent} />
             </View>
             <AppText variant="logo" color={colors.text}>
-              Arrows
+              Vectra
             </AppText>
           </View>
 

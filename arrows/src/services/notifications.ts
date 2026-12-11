@@ -46,7 +46,7 @@ export const notificationsService = {
       await notifee.createTriggerNotification(
         {
           id: TRIGGER_ID,
-          title: 'Keep your Arrows streak alive!',
+          title: 'Keep your Vectra streak alive!',
           body: "Today's daily puzzle is ready before midnight.",
           android: {
             channelId: CHANNEL_ID,

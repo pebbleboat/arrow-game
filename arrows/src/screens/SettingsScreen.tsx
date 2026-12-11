@@ -168,7 +168,7 @@ const SettingsScreen = () => {
           variant="caption"
           color={colors.lockedText}
           style={styles.version}>
-          Arrows · v1.0.7
+          Vectra · v1.0.7
         </AppText>
       </ScrollView>
 

@@ -157,7 +157,7 @@ const LevelCompleteModal = ({
 
   const handleSharePress = useCallback(() => {
     onShare();
-    const message = `Cleared ${titleLabel} in ${formatSeconds(elapsedMs)} with ${stars} star${stars === 1 ? '' : 's'} in Arrows!`;
+    const message = `Cleared ${titleLabel} in ${formatSeconds(elapsedMs)} with ${stars} star${stars === 1 ? '' : 's'} in Vectra!`;
     shareScoreCard(shareRef, message);
   }, [elapsedMs, onShare, stars, titleLabel]);
 

@@ -28,6 +28,7 @@
     "react-native-google-mobile-ads": "^17.5.0",
     "react-native-haptic-feedback": "^3.0.0",
     "react-native-iap": "^17.6.2",
+    "react-native-nitro-modules": "^0.37.2",
     "react-native-otp-entry": "^1.8.6",
     "react-native-reanimated": "^4.5.1",
     "react-native-safe-area-context": "^5.8.0",

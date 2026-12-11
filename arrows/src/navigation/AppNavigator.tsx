@@ -2,6 +2,7 @@ import React from 'react';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {DarkTheme, NavigationContainer} from '@react-navigation/native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   HomeIcon,
   LevelsIcon,
@@ -45,47 +46,52 @@ const renderSettingsIcon = ({color}: {color: string}) => (
   <SettingsIcon size={20} color={color} />
 );
 
-const MainTabs = () => (
-  <Tab.Navigator
-    screenOptions={{
-      headerShown: false,
-      tabBarActiveTintColor: colors.accent,
-      tabBarInactiveTintColor: colors.textMuted,
-      tabBarStyle: {
-        backgroundColor: colors.surfaceDeep,
-        borderTopColor: colors.border,
-        borderTopWidth: 1,
-        height: 64,
-        paddingBottom: 8,
-        paddingTop: 6,
-      },
-      tabBarLabelStyle: {
-        fontFamily: fonts.headingSemiBold,
-        fontSize: 12,
-      },
-    }}>
-    <Tab.Screen
-      name="HomeTab"
-      component={HomeScreen}
-      options={{title: 'Home', tabBarIcon: renderHomeIcon}}
-    />
-    <Tab.Screen
-      name="LevelsTab"
-      component={LevelsScreen}
-      options={{title: 'Levels', tabBarIcon: renderLevelsIcon}}
-    />
-    <Tab.Screen
-      name="StatsTab"
-      component={StatsScreen}
-      options={{title: 'Stats', tabBarIcon: renderStatsIcon}}
-    />
-    <Tab.Screen
-      name="SettingsTab"
-      component={SettingsScreen}
-      options={{title: 'Settings', tabBarIcon: renderSettingsIcon}}
-    />
-  </Tab.Navigator>
-);
+const MainTabs = () => {
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.max(8, insets.bottom);
+
+  return (
+    <Tab.Navigator
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: colors.accent,
+        tabBarInactiveTintColor: colors.textMuted,
+        tabBarStyle: {
+          backgroundColor: colors.surfaceDeep,
+          borderTopColor: colors.border,
+          borderTopWidth: 1,
+          height: 58 + bottomPad,
+          paddingBottom: bottomPad,
+          paddingTop: 6,
+        },
+        tabBarLabelStyle: {
+          fontFamily: fonts.headingSemiBold,
+          fontSize: 12,
+        },
+      }}>
+      <Tab.Screen
+        name="HomeTab"
+        component={HomeScreen}
+        options={{title: 'Home', tabBarIcon: renderHomeIcon}}
+      />
+      <Tab.Screen
+        name="LevelsTab"
+        component={LevelsScreen}
+        options={{title: 'Levels', tabBarIcon: renderLevelsIcon}}
+      />
+      <Tab.Screen
+        name="StatsTab"
+        component={StatsScreen}
+        options={{title: 'Stats', tabBarIcon: renderStatsIcon}}
+      />
+      <Tab.Screen
+        name="SettingsTab"
+        component={SettingsScreen}
+        options={{title: 'Settings', tabBarIcon: renderSettingsIcon}}
+      />
+    </Tab.Navigator>
+  );
+};
 
 const AppNavigator = () => (
   <NavigationContainer theme={NAV_THEME}>

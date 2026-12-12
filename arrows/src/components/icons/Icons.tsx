@@ -13,11 +13,19 @@ export const ArrowLogoIcon = ({
 }: IconProps) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Path
-      d="M5 19L19 5M19 5H9M19 5V15"
+      d="M5.2 20.5V13.8H15.6V8.6"
       stroke={color}
-      strokeWidth={2.8}
+      strokeWidth={3}
       strokeLinecap="round"
       strokeLinejoin="round"
+    />
+    <Path
+      d="M15.6 2.5L10.9 8.6H20.3Z"
+      fill={color}
+      stroke={color}
+      strokeWidth={1.4}
+      strokeLinejoin="round"
+      strokeLinecap="round"
     />
   </Svg>
 );

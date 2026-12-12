@@ -1,6 +1,11 @@
 import React, {forwardRef} from 'react';
-import {Share as RNShare, StyleSheet, View} from 'react-native';
-import RNShareLib from 'react-native-share';
+import {
+  Share as RNShare,
+  StyleSheet,
+  TurboModuleRegistry,
+  View,
+} from 'react-native';
+import type RNShareLibType from 'react-native-share';
 import ViewShot from 'react-native-view-shot';
 import {colors, radii} from '../../theme';
 import {ArrowLogoIcon, FlameIcon, StarIcon} from '../icons/Icons';
@@ -70,15 +75,19 @@ export async function shareScoreCard(
   fallbackMessage: string,
 ) {
   try {
-    const uri = await viewShotRef.current?.capture?.();
-    if (uri) {
-      const normalized = uri.startsWith('file://') ? uri : `file://${uri}`;
-      await RNShareLib.open({
-        url: normalized,
-        type: 'image/png',
-        message: fallbackMessage,
-      });
-      return;
+    if (TurboModuleRegistry.get('RNShare')) {
+      const uri = await viewShotRef.current?.capture?.();
+      if (uri) {
+        const mod = require('react-native-share');
+        const shareLib = (mod?.default ?? mod) as typeof RNShareLibType;
+        const normalized = uri.startsWith('file://') ? uri : `file://${uri}`;
+        await shareLib.open({
+          url: normalized,
+          type: 'image/png',
+          message: fallbackMessage,
+        });
+        return;
+      }
     }
   } catch {
     // User cancelled or file capture failed; fall back to text share only if needed.

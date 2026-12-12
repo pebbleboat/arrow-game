@@ -1,6 +1,20 @@
-import {Platform} from 'react-native';
-import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
-import Sound from 'react-native-sound';
+import {Platform, TurboModuleRegistry} from 'react-native';
+import type Sound from 'react-native-sound';
+
+type SoundConstructor = typeof Sound;
+type HapticModule = typeof import('react-native-haptic-feedback').default;
+
+function loadNativeModule<T>(turboName: string, loader: () => unknown): T | null {
+  try {
+    if (!TurboModuleRegistry.get(turboName)) {
+      return null;
+    }
+    const mod = loader() as {default?: T} | T | null | undefined;
+    return ((mod && typeof mod === 'object' && 'default' in mod ? mod.default : mod) as T) || null;
+  } catch {
+    return null;
+  }
+}
 
 const HAPTIC_OPTIONS = {
   enableVibrateFallback: true,
@@ -19,10 +33,16 @@ class FeedbackService {
     }
     this.preloaded = true;
     try {
-      Sound.setCategory('Ambient', true);
-      this.clearSound = new Sound('clear.wav', Sound.MAIN_BUNDLE, () => {});
-      this.wrongSound = new Sound('wrong.wav', Sound.MAIN_BUNDLE, () => {});
-      this.winSound = new Sound('win.wav', Sound.MAIN_BUNDLE, () => {});
+      const SoundMod = loadNativeModule<SoundConstructor>('RNSound', () =>
+        require('react-native-sound'),
+      );
+      if (!SoundMod) {
+        return;
+      }
+      SoundMod.setCategory('Ambient', true);
+      this.clearSound = new SoundMod('clear.wav', SoundMod.MAIN_BUNDLE, () => {});
+      this.wrongSound = new SoundMod('wrong.wav', SoundMod.MAIN_BUNDLE, () => {});
+      this.winSound = new SoundMod('win.wav', SoundMod.MAIN_BUNDLE, () => {});
     } catch {
       // Audio is optional; ignore load failures.
     }
@@ -45,47 +65,42 @@ class FeedbackService {
     }
   }
 
+  private triggerHaptic(
+    type: 'impactLight' | 'notificationError' | 'notificationSuccess',
+    enabled: boolean,
+  ) {
+    if (!enabled) {
+      return;
+    }
+    try {
+      loadNativeModule<HapticModule>('RNHapticFeedback', () =>
+        require('react-native-haptic-feedback'),
+      )?.trigger(type, HAPTIC_OPTIONS);
+    } catch {
+      // Ignore on unsupported devices.
+    }
+  }
+
   playClear(combo: number, soundEnabled: boolean, hapticsEnabled: boolean) {
     if (soundEnabled) {
       const pitch = Math.min(1.48, 1 + Math.max(0, combo - 1) * 0.06);
       this.playClip(this.clearSound, pitch);
     }
-    if (hapticsEnabled) {
-      try {
-        ReactNativeHapticFeedback.trigger('impactLight', HAPTIC_OPTIONS);
-      } catch {
-        // Ignore on unsupported devices.
-      }
-    }
+    this.triggerHaptic('impactLight', hapticsEnabled);
   }
 
   playWrong(soundEnabled: boolean, hapticsEnabled: boolean) {
     if (soundEnabled) {
       this.playClip(this.wrongSound, 1);
     }
-    if (hapticsEnabled) {
-      try {
-        ReactNativeHapticFeedback.trigger('notificationError', HAPTIC_OPTIONS);
-      } catch {
-        // Ignore on unsupported devices.
-      }
-    }
+    this.triggerHaptic('notificationError', hapticsEnabled);
   }
 
   playWin(soundEnabled: boolean, hapticsEnabled: boolean) {
     if (soundEnabled) {
       this.playClip(this.winSound, 1);
     }
-    if (hapticsEnabled) {
-      try {
-        ReactNativeHapticFeedback.trigger(
-          'notificationSuccess',
-          HAPTIC_OPTIONS,
-        );
-      } catch {
-        // Ignore on unsupported devices.
-      }
-    }
+    this.triggerHaptic('notificationSuccess', hapticsEnabled);
   }
 }
 

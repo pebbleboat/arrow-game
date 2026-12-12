@@ -229,6 +229,9 @@ const GameScreen = ({navigation, route}: Props) => {
         );
         setCombo(0);
         setMistakes(prev => prev + 1);
+        setArrows(prev =>
+          prev.map(a => (a.id === arrowId ? {...a, error: true} : a)),
+        );
         setBumpDistance(
           clearAhead(arrow, arrows, level.rows, level.cols, exitingIds),
         );
@@ -343,11 +346,6 @@ const GameScreen = ({navigation, route}: Props) => {
       prev.map(a => (a.id === arrowId ? {...a, error: true} : a)),
     );
     setHearts(prevHearts => prevHearts - 1);
-    setTimeout(() => {
-      setArrows(prev =>
-        prev.map(a => (a.id === arrowId ? {...a, error: false} : a)),
-      );
-    }, 600);
   }, []);
 
   useEffect(() => {
@@ -433,7 +431,6 @@ const GameScreen = ({navigation, route}: Props) => {
   const revivePlayer = useCallback(() => {
     setHearts(1);
     setStatus('playing');
-    setArrows(prev => prev.map(a => (a.error ? {...a, error: false} : a)));
   }, []);
 
   const onWatchAdRevive = useCallback(async () => {

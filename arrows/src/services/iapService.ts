@@ -1,3 +1,4 @@
+import {TurboModuleRegistry} from 'react-native';
 import {
   deepLinkToSubscriptions,
   endConnection,
@@ -90,9 +91,19 @@ async function acknowledgeIfNeeded(purchase: Purchase): Promise<void> {
   }
 }
 
+function isNitroAvailable(): boolean {
+  return Boolean(
+    (globalThis as {NitroModulesProxy?: unknown}).NitroModulesProxy ||
+      TurboModuleRegistry.get('NitroModules'),
+  );
+}
+
 async function ensureConnected(): Promise<boolean> {
   if (connected) {
     return true;
+  }
+  if (!isNitroAvailable()) {
+    return false;
   }
   try {
     const ok = await initConnection();
@@ -108,6 +119,9 @@ async function ensureConnected(): Promise<boolean> {
 }
 
 function attachListeners(): void {
+  if (!isNitroAvailable()) {
+    return;
+  }
   if (!purchaseSub) {
     purchaseSub = purchaseUpdatedListener(async purchase => {
       if (!isPurchaseEntitled(purchase)) {
@@ -351,6 +365,9 @@ export const iapService = {
   },
 
   async openManageSubscriptions(): Promise<void> {
+    if (!isNitroAvailable()) {
+      return;
+    }
     try {
       await deepLinkToSubscriptions({
         skuAndroid: REMOVE_ADS_MONTHLY_SKU,

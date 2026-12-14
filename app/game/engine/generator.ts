@@ -35,7 +35,7 @@ const SHAPES: ShapeName[] = [
   'heart', 'star', 'circle', 'house', 'diamond', 'tree', 'square', 'fish',
   'plus', 'crown', 'triangle', 'mushroom', 'hourglass', 'cat', 'moon', 'bolt',
 ];
-const CUTS: CutName[] = ['none', 'hole', 'windows', 'split', 'band'];
+const CUTS: CutName[] = ['none', 'hole', 'windows'];
 
 /** Too thin to stay recognisable with a piece cut out. */
 const THIN: ShapeName[] = ['star', 'moon', 'bolt', 'hourglass', 'fish', 'tree'];
@@ -54,7 +54,6 @@ const ASPECT: Record<ShapeName, number> = {
   tree: 1.35, mushroom: 1.15, bolt: 1.5, crown: 1, fish: 0.95, cat: 1.1,
 };
 
-const CANDIDATE_BOARDS = 20;
 // The board zooms and scrolls, so it can be bigger than the screen.
 const MAX_COLS = 34;
 const MAX_ROWS = 46;
@@ -80,7 +79,7 @@ function countCells(shape: ShapeName, cut: CutName, cols: number) {
 }
 
 /** From this level on, boards are big and tangled. */
-const HARD_FROM_LEVEL = 6;
+const HARD_FROM_LEVEL = 5;
 
 /** Compute size and look of a level. Levels ramp in waves of five. */
 export function levelShape(level: number, look = level - 4) {
@@ -319,6 +318,95 @@ function joinShortPaths(paths: Cell[][], minLength: number, maxLength: number) {
   return result;
 }
 
+/** How dull a path looks: long straights, regular zigzags and tiny stubs. */
+function dullness(path: Cell[]) {
+  let cost = path.length < 4 ? 6 : 0;
+  let run = 1; // steps since the last turn
+  let previousRun = 0;
+  for (let i = 2; i < path.length; i++) {
+    const straight =
+      path[i].row - path[i - 1].row === path[i - 1].row - path[i - 2].row &&
+      path[i].col - path[i - 1].col === path[i - 1].col - path[i - 2].col;
+    if (straight) {
+      run++;
+      if (run > 3) {
+        cost += (run - 3) * 3;
+      }
+    } else {
+      if (run === 1 && previousRun === 1) {
+        cost += 3; // turn, turn, turn draws a wave
+      }
+      previousRun = run;
+      run = 1;
+    }
+  }
+  return cost;
+}
+
+/**
+ * Tangle the paths. Each move takes the end of one path and bites into a
+ * neighbouring cell, stealing part of the path that was there. The same cells
+ * stay covered, but the paths wander into each other's territory.
+ */
+function tangle(paths: Cell[][], maxLength: number, rng: Rng): Cell[][] {
+  const list = paths.slice();
+  const owner = new Map<string, Cell[]>();
+  const claim = (p: Cell[]) =>
+    p.forEach(c => owner.set(cellKey(c.row, c.col), p));
+  list.forEach(claim);
+  const moves = owner.size * 60;
+
+  for (let m = 0; m < moves; m++) {
+    const chosen = list[randInt(rng, 0, list.length - 1)];
+    const path = rng() < 0.5 ? chosen : chosen.slice().reverse();
+    const end = path[path.length - 1];
+    const {dr, dc} = getDirectionDelta(DIR_NAMES[randInt(rng, 0, 3)]);
+    const key = cellKey(end.row + dr, end.col + dc);
+    const other = owner.get(key);
+    if (!other) {
+      continue;
+    }
+    const k = other.findIndex(c => cellKey(c.row, c.col) === key);
+    let removed: Cell[][];
+    let added: Cell[][];
+
+    if (other === chosen) {
+      const at = path.findIndex(c => cellKey(c.row, c.col) === key);
+      if (at >= path.length - 2) {
+        continue;
+      }
+      removed = [chosen];
+      added = [[...path.slice(0, at + 1), ...path.slice(at + 1).reverse()]];
+    } else {
+      const takeStart = rng() < 0.5;
+      const grown = takeStart
+        ? [...path, ...other.slice(0, k + 1).reverse()]
+        : [...path, ...other.slice(k)];
+      const rest = takeStart ? other.slice(k + 1) : other.slice(0, k);
+      if (grown.length > maxLength || rest.length === 1) {
+        continue;
+      }
+      removed = [chosen, other];
+      added = rest.length ? [grown, rest] : [grown];
+    }
+
+    const total = (all: Cell[][]) => all.reduce((n, p) => n + dullness(p), 0);
+    const change = total(added) - total(removed);
+    // Sometimes accept a slightly worse shape, so it does not get stuck.
+    if (change > 0 && rng() > Math.exp(-change / 0.8)) {
+      continue;
+    }
+    for (const p of removed) {
+      list.splice(list.indexOf(p), 1);
+    }
+    added.forEach(p => {
+      list.push(p);
+      claim(p);
+    });
+  }
+  return list;
+}
+
 /** Step 1: cut the whole silhouette into winding paths. */
 function fillWithPaths(
   cells: Cell[],
@@ -354,6 +442,9 @@ function fillWithPaths(
     const followRing =
       style === 'rings' || (style === 'mixed' && depthOf(start!) < 2);
     let previous: Cell | null = null;
+    // Straight stretches of uneven length, so bodies do not look like a wave.
+    let run = 1;
+    let wanted = randInt(rng, 1, 6);
 
     while (path.length < length) {
       const current = path[path.length - 1];
@@ -364,12 +455,15 @@ function fillWithPaths(
           previous !== null &&
           n.row - current.row === current.row - previous.row &&
           n.col - current.col === current.col - previous.col;
-        let value = -exits(n) * 2 + rng();
+        let value = -exits(n) + rng() * 2;
+        if (previous !== null) {
+          value += straight === run < wanted ? 3 : 0;
+          if (!straight && run < 2) {
+            value -= 7; // two turns in a row is what draws a wave
+          }
+        }
         if (followRing) {
-          value -= Math.abs(depthOf(n) - depthOf(start!)) * 8;
-          value += straight ? 1 : 0;
-        } else {
-          value += straight ? 0 : 1.5;
+          value -= Math.abs(depthOf(n) - depthOf(start!)) * 5;
         }
         if (value > bestValue) {
           bestValue = value;
@@ -378,6 +472,16 @@ function fillWithPaths(
       }
       if (!next) {
         break;
+      }
+      const turned =
+        previous !== null &&
+        (next.row - current.row !== current.row - previous.row ||
+          next.col - current.col !== current.col - previous.col);
+      if (turned) {
+        run = 1;
+        wanted = randInt(rng, 1, 6);
+      } else {
+        run++;
       }
       previous = current;
       path.push(next);
@@ -409,7 +513,7 @@ function fillWithPaths(
   }
   return joinShortPaths(
     paths.filter(p => p.length > 1),
-    Math.ceil(maxLength / 2),
+    Math.ceil(maxLength * 0.75),
     maxLength,
   );
 }
@@ -461,15 +565,18 @@ function orientPaths(
         // Prefer exits that had to wait for the most recently freed arrows.
         let latest = 0;
         let waited = 0;
+        let gap = 0; // cells between the head and the first thing in its way
+        let distance = 0;
         for (const k of exit.ray) {
+          distance++;
           const at = removedAt.get(k);
           if (at !== undefined) {
             latest = Math.max(latest, at);
             waited++;
+            gap = gap || distance;
           }
         }
-        const value =
-          latest * 3 + waited + exit.ray.length * reach + rng() * 4;
+        const value = latest * 3 + waited + gap * reach * 2 + rng() * 4;
         if (value > bestValue) {
           bestValue = value;
           best = {path, cells, direction: exit.direction};
@@ -553,6 +660,25 @@ function arrowFrom(cells: Cell[]): Arrow {
   return {id: '', cells, direction};
 }
 
+/** 0 if every free head is on the edge, higher if they hide in the middle. */
+function buried(
+  arrows: Arrow[],
+  blockers: number[][],
+  rows: number,
+  cols: number,
+) {
+  let total = 0;
+  let count = 0;
+  arrows.forEach((a, i) => {
+    if (blockers[i].length === 0) {
+      const {row, col} = a.cells[a.cells.length - 1];
+      total += rayCells(rows, cols, {row, col}, a.direction).size;
+      count++;
+    }
+  });
+  return count ? total / count / Math.max(rows, cols) : 0;
+}
+
 /** Which arrows can leave at once, and can the whole board be cleared? */
 function analyse(arrows: Arrow[], rows: number, cols: number) {
   const owner = new Int16Array(rows * cols).fill(-1);
@@ -561,40 +687,55 @@ function analyse(arrows: Arrow[], rows: number, cols: number) {
   );
 
   let selfBlocked = false;
+  let far = 0; // blocked arrows whose blocker is 4+ cells away: easy to miss
   const blockers = arrows.map((a, i) => {
     const {dr, dc} = getDirectionDelta(a.direction);
     const head = a.cells[a.cells.length - 1];
     const found: number[] = [];
     let r = head.row + dr;
     let c = head.col + dc;
+    let distance = 1;
     while (r >= 0 && r < rows && c >= 0 && c < cols) {
       const o = owner[r * cols + c];
       if (o === i) {
         selfBlocked = true;
-      } else if (o >= 0) {
+      } else if (o >= 0 && !found.includes(o)) {
+        if (found.length === 0 && distance >= 4) {
+          far++;
+        }
         found.push(o);
       }
       r += dr;
       c += dc;
+      distance++;
     }
     return found;
   });
 
-  const gone = arrows.map(() => false);
+  // Play the board through, counting how many arrows are ready at each turn.
+  const waiting = blockers.map(list => list.length);
+  const dependents: number[][] = arrows.map(() => []);
+  blockers.forEach((list, i) => list.forEach(b => dependents[b].push(i)));
+  const ready = waiting.flatMap((n, i) => (n === 0 ? [i] : []));
   const order: number[] = [];
-  let progress = true;
-  while (progress) {
-    progress = false;
-    blockers.forEach((list, i) => {
-      if (!gone[i] && list.every(b => gone[b])) {
-        gone[i] = true;
-        order.push(i);
-        progress = true;
+  let openness = 0;
+  while (ready.length > 0) {
+    openness += ready.length / (arrows.length - order.length);
+    const [next] = ready.splice((order.length * 7) % ready.length, 1);
+    order.push(next);
+    for (const i of dependents[next]) {
+      if (--waiting[i] === 0) {
+        ready.push(i);
       }
-    });
+    }
   }
 
   return {
+    /** Higher means the player has to look longer for the next arrow. */
+    thought:
+      far / arrows.length -
+      (2 * openness) / Math.max(1, order.length) +
+      buried(arrows, blockers, rows, cols),
     free: blockers.flatMap((list, i) => (list.length === 0 ? [i] : [])),
     solvable: !selfBlocked && order.length === arrows.length,
     order,
@@ -672,8 +813,127 @@ function closeExits(
     }
   }
 
+  // Turn arrows round wherever that hides the next move better.
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < arrows.length; i++) {
+      const turned = arrows.slice();
+      turned[i] = arrowFrom(arrows[i].cells.slice().reverse());
+      const next = analyse(turned, rows, cols);
+      if (
+        next.solvable &&
+        next.free.length <= state.free.length &&
+        next.thought > state.thought
+      ) {
+        arrows = turned;
+        state = next;
+      }
+    }
+  }
+
   // Number the arrows in solution order.
   return state.order.map((k, n) => ({...arrows[k], id: `a${n + 1}`}));
+}
+
+/** Share of arrows that are stretched into extra-long ones. */
+const LONG_SHARE = 0.1;
+
+/** Join a few arrows with their neighbours so that some are much longer. */
+function stretchArrows(
+  board: Arrow[],
+  rows: number,
+  cols: number,
+  length: number,
+  rng: Rng,
+): Arrow[] {
+  let arrows = board;
+  let state = analyse(arrows, rows, cols);
+  const wanted = Math.max(2, Math.round(board.length * LONG_SHARE));
+  const tried = new Set<Cell[]>();
+
+  for (let done = 0; done < wanted; ) {
+    const open = arrows.filter(a => !tried.has(a.cells));
+    if (open.length === 0) {
+      break;
+    }
+    let current = open[randInt(rng, 0, open.length - 1)];
+    let grown = true;
+
+    while (grown && current.cells.length < length) {
+      grown = false;
+      const i = arrows.indexOf(current);
+      for (const option of alternatives(arrows, i, length)) {
+        const longest = option[option.length - 1];
+        // Only joins: one arrow fewer, and the new one is longer.
+        if (option.length !== arrows.length - 1) {
+          continue;
+        }
+        const next = analyse(option, rows, cols);
+        if (next.solvable && next.free.length <= state.free.length) {
+          arrows = option;
+          state = next;
+          current = longest;
+          grown = true;
+          break;
+        }
+      }
+    }
+    tried.add(current.cells);
+    if (current.cells.length >= length * 0.75) {
+      done++;
+    }
+  }
+
+  // Number the arrows in solution order again.
+  return state.order.map((k, n) => ({...arrows[k], id: `a${n + 1}`}));
+}
+
+/**
+ * Make decoys: shave the tails sitting right in front of a head, so the arrow
+ * looks free at a glance but is blocked further along. Removing cells can never
+ * make a board unsolvable.
+ */
+function openSightLines(arrows: Arrow[], rows: number, cols: number): Arrow[] {
+  let result = arrows;
+  let freeCount = analyse(result, rows, cols).free.length;
+
+  for (let i = 0; i < result.length; i++) {
+    const {cells, direction} = result[i];
+    const {dr, dc} = getDirectionDelta(direction);
+    const head = cells[cells.length - 1];
+    let trial = result;
+
+    for (let d = 1; ; d++) {
+      const r = head.row + dr * d;
+      const c = head.col + dc * d;
+      if (r < 0 || r >= rows || c < 0 || c >= cols) {
+        break; // nothing further out, so this arrow would become free
+      }
+      const j = trial.findIndex(a =>
+        a.cells.some(cell => cell.row === r && cell.col === c),
+      );
+      if (j < 0) {
+        continue;
+      }
+      if (d >= 5) {
+        const count = analyse(trial, rows, cols).free.length;
+        if (trial !== result && count <= freeCount) {
+          result = trial;
+          freeCount = count;
+        }
+        break;
+      }
+      // Only a tail can be shaved, and the arrow must stay a decent length.
+      const other = trial[j];
+      const tail = other.cells[0];
+      if (tail.row !== r || tail.col !== c || other.cells.length <= 4) {
+        break;
+      }
+      trial = trial.slice();
+      trial[j] = {...other, cells: other.cells.slice(1)};
+      d--; // look at this cell again
+    }
+  }
+  return result;
 }
 
 function buildRawBoard(shapeLevel: number, seed: number, look?: number): Board {
@@ -692,54 +952,33 @@ function buildRawBoard(shapeLevel: number, seed: number, look?: number): Board {
     }
   }
 
-  const paths = shuffle(fillWithPaths(cells, style, maxLength, rng), rng);
+  let filled = fillWithPaths(cells, style, maxLength, rng);
+  if (shapeLevel >= HARD_FROM_LEVEL) {
+    filled = tangle(filled, maxLength, rng);
+  }
+  const paths = shuffle(filled, rng);
   let arrows = orientPaths(paths, rows, cols, reach, rng);
   if (shapeLevel >= HARD_FROM_LEVEL) {
     const share = freeShare(shapeLevel);
     arrows = closeExits(arrows, rows, cols, share, maxLength);
+    arrows = stretchArrows(arrows, rows, cols, Math.round(maxLength * 1.7), rng);
+    arrows = openSightLines(arrows, rows, cols);
   }
   return {rows, cols, arrows};
 }
 
-/** How tangled a board is. Higher means harder. */
+/** How hard a board is to read. Higher means harder. */
 export function scoreBoard({rows, cols, arrows}: Board): number {
-  const owner = new Map<string, number>();
-  arrows.forEach((a, i) =>
-    a.cells.forEach(c => owner.set(cellKey(c.row, c.col), i)),
-  );
-
-  const blockers = arrows.map((a, i) => {
-    const found = new Set<number>();
-    const head = a.cells[a.cells.length - 1];
-    rayCells(rows, cols, head, a.direction).forEach(k => {
-      const o = owner.get(k);
-      if (o !== undefined && o !== i) {
-        found.add(o);
-      }
-    });
-    return [...found];
-  });
-
-  const left = new Set(arrows.map((_, i) => i));
-  let waves = 0;
-  let freeAtStart = 0;
-  while (left.size > 0) {
-    const open = [...left].filter(i => blockers[i].every(b => !left.has(b)));
-    if (open.length === 0) {
-      return -1; // unsolvable
-    }
-    if (waves === 0) {
-      freeAtStart = open.length;
-    }
-    open.forEach(i => left.delete(i));
-    waves++;
+  if (arrows.length === 0) {
+    return -1;
   }
-
-  const avg = blockers.reduce((s, b) => s + b.length, 0) / arrows.length;
+  const {solvable, free, thought} = analyse(arrows, rows, cols);
+  if (!solvable) {
+    return -1;
+  }
   return (
-    waves * 3 +
-    avg * 5 +
-    (1 - freeAtStart / arrows.length) * 60 + // few ways in
+    thought * 100 +
+    (1 - free.length / arrows.length) * 60 + // few ways in
     arrows.length * 0.5
   );
 }
@@ -764,7 +1003,7 @@ function generateWithSeeder(
   // Build several boards, rank them, and pick one to match the wave position.
   // Big boards take longer to build, so compare fewer of them.
   const {cols: width, rows: height} = levelShape(shapeLevel, look);
-  const limit = width * height > 900 ? 8 : CANDIDATE_BOARDS;
+  const limit = width * height > 900 ? 6 : 12;
   const count = clamp(maxAttempts, 1, limit);
   const ranked = Array.from({length: count}, (_, attempt) => {
     const board = buildRawBoard(shapeLevel, seedForAttempt(attempt), look);

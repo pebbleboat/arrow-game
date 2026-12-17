@@ -43,6 +43,7 @@ android/keystore.properties
 #
 node_modules/
 dist/
+*.zip
 .env
 *.log
 npm-debug.log
